@@ -51,6 +51,16 @@ The engine and module tests are a plain console app with no audio hardware or di
 
 They cover pass-through, add/remove/reorder/bypass, dry/wet smoothing, state round-trip (ValueTree and XML), preset files, the processor state path, and each module's DSP behaviour (filter slopes, reverb tail/pre-delay/tone, auto-pan law, host-synced sweep phase).
 
+### Linux VST3 probe
+
+`Scripts/run-vst3-probe.sh` builds a tiny dlopen-based VST3 host against the VST3 SDK headers bundled with JUCE and runs it against the Linux build of the plugin. It checks factory/class registration, empty-rack pass-through, and state restore + processing for all four modules, including the UNDERWATER sweep driven by a real VST3 process context:
+
+```sh
+JUCE_DIR=/path/to/JUCE ./Scripts/run-vst3-probe.sh
+```
+
+If JUCE was fetched by CMake, `JUCE_DIR` defaults to `build/_deps/juce-src`.
+
 ## macOS validation with `auval`
 
 `auval` is Apple's Audio Unit validator and only exists on macOS. After building on a Mac:
@@ -96,7 +106,7 @@ Source/Modules/     One .h/.cpp pair per module plus ModuleCatalog.cpp
 Source/UI/          Look and feel, knobs, slot faceplate
 Source/Plugin*.cpp  AudioProcessor and editor
 Tests/EngineTests.cpp  Console test runner
-Scripts/            macOS build + auval helper scripts
+Scripts/            macOS auval helper and Linux VST3 probe
 ```
 
 ## Adding a module
