@@ -7,6 +7,7 @@
 #include "../Source/Rack/RackEngine.h"
 #include "../Source/Rack/RackPresetManager.h"
 #include "../Source/Modules/CutModule.h"
+#include "../Source/Modules/SpaceModule.h"
 
 using namespace audyo;
 
@@ -350,6 +351,9 @@ void testBuiltInCatalog()
     check (ModuleRegistry::getInstance().contains ("cut"), "catalog registers cut");
     auto created = ModuleRegistry::getInstance().create ("cut");
     check (created != nullptr && created->getTypeId() == "cut", "catalog creates cut");
+    check (ModuleRegistry::getInstance().contains ("space"), "catalog registers space");
+    auto space = ModuleRegistry::getInstance().create ("space");
+    check (space != nullptr && space->getTypeId() == "space", "catalog creates space");
 }
 
 void testCutModule()
@@ -439,6 +443,92 @@ void testCutModule()
     check (bufferIsFinite (mono) && rmsOf (mono, 0, 2400, 4800) > 0.05f, "cut handles mono buffers");
 }
 
+void testSpaceModule()
+{
+    auto space = std::make_shared<SpaceModule>();
+    check (space->getTypeId() == "space", "space type id");
+    check (space->getDisplayName() == "SPACE", "space display name");
+    check (space->getNumParameters() == 5, "space has five parameters");
+    checkClose (space->getDefaultDryWet(), 0.35f, 1.0e-6f, "space defaults to a 35% wet blend");
+    check (space->createEditor() != nullptr, "space builds a panel");
+    space->prepare (48000.0, 512);
+
+    auto press = [&space] (float size, float damp, float width, float predelayMs, float toneHz)
+    {
+        space->getParam (0).set (size);
+        space->getParam (1).set (damp);
+        space->getParam (2).set (width);
+        space->getParam (3).set (predelayMs);
+        space->getParam (4).set (toneHz);
+        space->reset();
+    };
+
+    const double sampleRate = 48000.0;
+    const auto context = makeContext (sampleRate);
+
+    // No input, no output.
+    press (0.6f, 0.4f, 1.0f, 0.0f, 12000.0f);
+    juce::AudioBuffer<float> silent (2, 4096);
+    silent.clear();
+    space->process (silent, context);
+    check (bufferIsFinite (silent) && rmsOf (silent, 0, 0, 4096) == 0.0f, "space stays silent on silence");
+
+    // An impulse excites a decaying, stereo tail.
+    press (0.85f, 0.15f, 1.0f, 0.0f, 18000.0f);
+    juce::AudioBuffer<float> impulse (2, 48000);
+    impulse.clear();
+    impulse.setSample (0, 0, 1.0f);
+    impulse.setSample (1, 0, 1.0f);
+    space->process (impulse, context);
+    check (bufferIsFinite (impulse), "space impulse output finite");
+    const float early = rmsOf (impulse, 0, 1000, 6000);
+    const float mid = rmsOf (impulse, 0, 10000, 16000);
+    const float late = rmsOf (impulse, 0, 40000, 48000);
+    check (early > 1.0e-5f, "space produces a wet tail from an impulse");
+    check (mid > 0.0f && mid < early, "space tail decays over time");
+    check (late < mid && late >= 0.0f, "space tail keeps decaying");
+    float stereoDiff = 0.0f;
+    for (int i = 0; i < impulse.getNumSamples(); ++i)
+        stereoDiff = juce::jmax (stereoDiff, std::abs (impulse.getSample (0, i) - impulse.getSample (1, i)));
+    check (stereoDiff > 1.0e-5f, "space tail is stereo");
+
+    // Pre-delay shifts the start of the tail by 100 ms (4800 samples at 48 kHz).
+    press (0.5f, 0.5f, 1.0f, 100.0f, 18000.0f);
+    juce::AudioBuffer<float> delayed (2, 24000);
+    delayed.clear();
+    delayed.setSample (0, 0, 1.0f);
+    delayed.setSample (1, 0, 1.0f);
+    space->process (delayed, context);
+    check (rmsOf (delayed, 0, 0, 4700) < 1.0e-7f, "space pre-delay holds the input back");
+    check (rmsOf (delayed, 0, 4900, 12000) > 1.0e-5f, "space tail arrives after the pre-delay");
+
+    // A low tone setting darkens the tail.
+    press (0.85f, 0.15f, 1.0f, 0.0f, 500.0f);
+    juce::AudioBuffer<float> dark (2, 48000);
+    dark.clear();
+    dark.setSample (0, 0, 1.0f);
+    dark.setSample (1, 0, 1.0f);
+    space->process (dark, context);
+    check (bufferIsFinite (dark), "dark space output finite");
+    check (rmsOf (dark, 0, 1000, 6000) < early * 0.95f, "low tone setting darkens the tail");
+
+    // Mono buffers work.
+    press (0.7f, 0.3f, 1.0f, 10.0f, 12000.0f);
+    juce::AudioBuffer<float> mono (1, 24000);
+    mono.clear();
+    mono.setSample (0, 0, 1.0f);
+    space->process (mono, context);
+    check (bufferIsFinite (mono) && rmsOf (mono, 0, 2000, 8000) > 1.0e-5f, "space handles mono buffers");
+
+    // The rack picks up the module's default wet blend.
+    RackEngine engine;
+    engine.prepare (48000.0, 256);
+    const int slot = engine.addModule (space);
+    check (slot >= 0 && engine.getSlot (slot).has_value(), "space can be added to a rack");
+    if (const auto added = engine.getSlot (slot))
+        checkClose (added->dryWet, 0.35f, 1.0e-5f, "rack slot takes the module's default dry/wet");
+}
+
 void testProcessorStateAndAudioPath()
 {
     ModuleRegistry::getInstance().registerType (
@@ -485,6 +575,7 @@ int main (int, char**)
     testPresetFiles();
     testBuiltInCatalog();
     testCutModule();
+    testSpaceModule();
     testProcessorStateAndAudioPath();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED")

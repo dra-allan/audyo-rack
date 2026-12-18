@@ -56,6 +56,7 @@ set(AUDYO_SOURCES
     Source/Rack/RackPresetManager.cpp
     Source/Modules/ModuleCatalog.cpp
     Source/Modules/CutModule.cpp
+    Source/Modules/SpaceModule.cpp
     Source/UI/AudyoRackLookAndFeel.cpp
     Source/UI/ParamKnob.cpp
     Source/UI/SlotView.cpp
