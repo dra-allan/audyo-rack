@@ -8,6 +8,7 @@
 #include "../Source/Rack/RackPresetManager.h"
 #include "../Source/Modules/CutModule.h"
 #include "../Source/Modules/SpaceModule.h"
+#include "../Source/Modules/MoveModule.h"
 
 using namespace audyo;
 
@@ -354,6 +355,9 @@ void testBuiltInCatalog()
     check (ModuleRegistry::getInstance().contains ("space"), "catalog registers space");
     auto space = ModuleRegistry::getInstance().create ("space");
     check (space != nullptr && space->getTypeId() == "space", "catalog creates space");
+    check (ModuleRegistry::getInstance().contains ("move"), "catalog registers move");
+    auto move = ModuleRegistry::getInstance().create ("move");
+    check (move != nullptr && move->getTypeId() == "move", "catalog creates move");
 }
 
 void testCutModule()
@@ -529,6 +533,79 @@ void testSpaceModule()
         checkClose (added->dryWet, 0.35f, 1.0e-5f, "rack slot takes the module's default dry/wet");
 }
 
+void testMoveModule()
+{
+    auto move = std::make_shared<MoveModule>();
+    check (move->getTypeId() == "move", "move type id");
+    check (move->getDisplayName() == "MOVE", "move display name");
+    check (move->getNumParameters() == 4, "move has four parameters");
+    check (move->getParam (2).getSpec().choices.size() == 4, "move has four LFO shapes");
+    check (move->createEditor() != nullptr, "move builds a panel");
+    move->prepare (48000.0, 512);
+
+    auto press = [&move] (float rate, float depth, int shape, float stereo)
+    {
+        move->getParam (0).set (rate);
+        move->getParam (1).set (depth);
+        move->getParam (2).set ((float) shape);
+        move->getParam (3).set (stereo);
+        move->reset();
+    };
+
+    const double sampleRate = 48000.0;
+    const auto context = makeContext (sampleRate);
+
+    // Zero depth is invisible.
+    press (2.0f, 0.0f, 0, 1.0f);
+    auto buffer = makeSineBuffer (2, 4800, 440.0, sampleRate, 0.5f);
+    const auto dry = buffer;
+    move->process (buffer, context);
+    check (buffersEqual (buffer, dry), "move at depth 0 is bit-exact transparent");
+
+    // Full depth, full stereo, sine: the two gains mirror each other around 0.5
+    // once the de-zipper settles, and both stay in [0, 1].
+    press (2.0f, 1.0f, 0, 1.0f);
+    juce::AudioBuffer<float> flat (2, 48000);
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < 48000; ++i)
+            flat.setSample (ch, i, 1.0f);
+    move->process (flat, context);
+    check (bufferIsFinite (flat), "move output finite");
+
+    float maxSumError = 0.0f;
+    float maxDifference = 0.0f;
+    float maxValue = 0.0f;
+    float minValue = 10.0f;
+    for (int i = 4800; i < 48000; ++i)
+    {
+        const float l = flat.getSample (0, i);
+        const float r = flat.getSample (1, i);
+        maxSumError = juce::jmax (maxSumError, std::abs (l + r - 1.0f));
+        maxDifference = juce::jmax (maxDifference, std::abs (l - r));
+        maxValue = juce::jmax (maxValue, juce::jmax (l, r));
+        minValue = juce::jmin (minValue, juce::jmin (l, r));
+    }
+    check (maxSumError < 0.005f, "full-stereo auto-pan keeps L + R constant after settling");
+    check (maxDifference > 0.8f, "auto-pan actually moves the signal between channels");
+    check (minValue >= -0.001f && maxValue <= 1.001f, "auto-pan gains stay unipolar and bounded");
+
+    // Triangle, square and saw stay finite and audible.
+    for (int shape = 1; shape <= 3; ++shape)
+    {
+        press (4.0f, 0.8f, shape, 0.5f);
+        auto shaped = makeSineBuffer (2, 24000, 220.0, sampleRate, 0.25f);
+        move->process (shaped, context);
+        check (bufferIsFinite (shaped) && rmsOf (shaped, 0, 12000, 24000) > 0.005f,
+               "move shape " + juce::String (shape) + " stays bounded and audible");
+    }
+
+    // Mono buffers work.
+    press (1.0f, 0.7f, 0, 1.0f);
+    auto mono = makeSineBuffer (1, 4800, 440.0, sampleRate, 0.5f);
+    move->process (mono, context);
+    check (bufferIsFinite (mono) && rmsOf (mono, 0, 0, 4800) > 0.05f, "move handles mono buffers");
+}
+
 void testProcessorStateAndAudioPath()
 {
     ModuleRegistry::getInstance().registerType (
@@ -576,6 +653,7 @@ int main (int, char**)
     testBuiltInCatalog();
     testCutModule();
     testSpaceModule();
+    testMoveModule();
     testProcessorStateAndAudioPath();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED")

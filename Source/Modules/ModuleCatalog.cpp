@@ -1,6 +1,7 @@
 #include "../Rack/ModuleRegistry.h"
 #include "CutModule.h"
 #include "SpaceModule.h"
+#include "MoveModule.h"
 
 namespace audyo
 {
@@ -11,6 +12,8 @@ void registerBuiltInModules (ModuleRegistry& registry)
                              [] { return std::make_shared<CutModule>(); } });
     registry.registerType ({ SpaceModule::kTypeId, "SPACE", "Stereo reverb with pre-delay and tone",
                              [] { return std::make_shared<SpaceModule>(); } });
+    registry.registerType ({ MoveModule::kTypeId, "MOVE", "Stereo tremolo / auto-pan movement",
+                             [] { return std::make_shared<MoveModule>(); } });
 }
 
 } // namespace audyo
