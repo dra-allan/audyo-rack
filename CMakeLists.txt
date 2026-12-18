@@ -58,6 +58,7 @@ set(AUDYO_SOURCES
     Source/Modules/CutModule.cpp
     Source/Modules/SpaceModule.cpp
     Source/Modules/MoveModule.cpp
+    Source/Modules/UnderwaterModule.cpp
     Source/UI/AudyoRackLookAndFeel.cpp
     Source/UI/ParamKnob.cpp
     Source/UI/SlotView.cpp

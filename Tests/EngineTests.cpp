@@ -9,6 +9,7 @@
 #include "../Source/Modules/CutModule.h"
 #include "../Source/Modules/SpaceModule.h"
 #include "../Source/Modules/MoveModule.h"
+#include "../Source/Modules/UnderwaterModule.h"
 
 using namespace audyo;
 
@@ -358,6 +359,9 @@ void testBuiltInCatalog()
     check (ModuleRegistry::getInstance().contains ("move"), "catalog registers move");
     auto move = ModuleRegistry::getInstance().create ("move");
     check (move != nullptr && move->getTypeId() == "move", "catalog creates move");
+    check (ModuleRegistry::getInstance().contains ("underwater"), "catalog registers underwater");
+    auto underwater = ModuleRegistry::getInstance().create ("underwater");
+    check (underwater != nullptr && underwater->getTypeId() == "underwater", "catalog creates underwater");
 }
 
 void testCutModule()
@@ -606,6 +610,91 @@ void testMoveModule()
     check (bufferIsFinite (mono) && rmsOf (mono, 0, 0, 4800) > 0.05f, "move handles mono buffers");
 }
 
+void testUnderwaterModule()
+{
+    auto underwater = std::make_shared<UnderwaterModule>();
+    check (underwater->getTypeId() == "underwater", "underwater type id");
+    check (underwater->getDisplayName() == "UNDERWATER", "underwater display name");
+    check (underwater->getNumParameters() == 5, "underwater has five parameters");
+    check (underwater->getParam (0).getSpec().choices.size() == 8, "underwater has eight divisions");
+    check (underwater->getParam (1).getSpec().choices.size() == 4, "underwater has four sweep shapes");
+    check (underwater->createEditor() != nullptr, "underwater builds a panel");
+    underwater->prepare (48000.0, 512);
+
+    auto press = [&underwater] (int division, int shape, float cutoff, float depthOct, float resonance)
+    {
+        underwater->getParam (0).set ((float) division);
+        underwater->getParam (1).set ((float) shape);
+        underwater->getParam (2).set (cutoff);
+        underwater->getParam (3).set (depthOct);
+        underwater->getParam (4).set (resonance);
+        underwater->reset();
+    };
+
+    const double sampleRate = 48000.0;
+    const float amplitude = 0.4f;
+
+    // Measure 4 kHz over a short window (50..200 ms) so the sweep barely moved.
+    auto measure = [&underwater, amplitude] (const ProcessContext& context, float& inputRms, float& outputRms) -> bool
+    {
+        auto buffer = makeSineBuffer (2, 9600, 4000.0, 48000.0, amplitude);
+        inputRms = rmsOf (buffer, 0, 1200, 4800);
+        underwater->process (buffer, context);
+        outputRms = rmsOf (buffer, 0, 1200, 4800);
+        return bufferIsFinite (buffer);
+    };
+
+    // Division 1/2 = two beats per cycle. UP ramp, centre 4 kHz, +/-3 octaves.
+    // At ppq 0 the sweep is fully closed (500 Hz) so 4 kHz is cut hard.
+    press (1, 2, 4000.0f, 3.0f, 0.0f);
+    auto closedContext = makeContext (sampleRate);
+    closedContext.hostPositionValid = true;
+    closedContext.isPlaying = true;
+    closedContext.ppqPosition = 0.0;
+
+    float inputRms = 0.0f, closedRms = 0.0f;
+    check (measure (closedContext, inputRms, closedRms), "underwater output finite");
+    check (closedRms < inputRms * 0.1f, "closed sweep cuts a 4 kHz sine");
+
+    // One beat later the cycle is halfway up: the cutoff is back at the centre and 4 kHz passes.
+    auto openContext = closedContext;
+    openContext.ppqPosition = 1.0;
+    float openInputRms = 0.0f, openRms = 0.0f;
+    check (measure (openContext, openInputRms, openRms), "underwater mid-cycle output finite");
+    check (openRms > openInputRms * 0.4f, "halfway through the cycle the filter opens at the centre");
+    check (openRms > closedRms * 5.0f, "the sweep opens the filter by a wide margin");
+
+    // Division changes the rate: with 1/4 (one beat per cycle) that same PPQ is a cycle boundary.
+    press (2, 2, 4000.0f, 3.0f, 0.0f);
+    float wrapInputRms = 0.0f, wrapRms = 0.0f;
+    check (measure (openContext, wrapInputRms, wrapRms), "underwater wrapped output finite");
+    check (wrapRms < wrapInputRms * 0.1f, "1/4 division restarts the sweep every beat");
+
+    // The DOWN shape starts open at cycle position zero.
+    press (1, 1, 4000.0f, 3.0f, 0.0f);
+    float downInputRms = 0.0f, downRms = 0.0f;
+    check (measure (closedContext, downInputRms, downRms), "underwater down-sweep output finite");
+    check (downRms > downInputRms * 0.3f, "down-sweep starts open");
+
+    // No host position: free-runs at the reported tempo (1/4 triangle, centre 800 Hz, +/-2 oct).
+    press (2, 0, 800.0f, 2.0f, 0.5f);
+    auto freeContext = makeContext (sampleRate);
+    freeContext.hostPositionValid = false;
+    freeContext.isPlaying = true;
+    auto freeRun = makeSineBuffer (2, 48000, 1000.0, sampleRate, 0.4f);
+    underwater->process (freeRun, freeContext);
+    check (bufferIsFinite (freeRun), "free-running underwater output finite");
+    const float freeClosed = rmsOf (freeRun, 0, 2400, 4800);
+    const float freeOpen = rmsOf (freeRun, 0, 11520, 13440);
+    check (freeClosed > 0.0f && freeOpen > freeClosed * 2.0f, "free-run sweep opens and closes at the tempo");
+
+    // Mono buffers work.
+    press (2, 2, 1500.0f, 1.0f, 0.3f);
+    auto mono = makeSineBuffer (1, 9600, 1000.0, sampleRate, 0.4f);
+    underwater->process (mono, makeContext (sampleRate));
+    check (bufferIsFinite (mono) && rmsOf (mono, 0, 1200, 4800) > 0.01f, "underwater handles mono buffers");
+}
+
 void testProcessorStateAndAudioPath()
 {
     ModuleRegistry::getInstance().registerType (
@@ -654,6 +743,7 @@ int main (int, char**)
     testCutModule();
     testSpaceModule();
     testMoveModule();
+    testUnderwaterModule();
     testProcessorStateAndAudioPath();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED")
