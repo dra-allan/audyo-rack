@@ -12,6 +12,14 @@ endif()
 
 option(AUDYO_COPY_PLUGIN "Copy the built plugin into the system plugin folder" ON)
 option(AUDYO_BUILD_TESTS "Build the engine test runner" ON)
+option(AUDYO_LOW_MEMORY_BUILD "Use lighter optimisation flags for machines short on RAM" OFF)
+
+set(AUDYO_CONFIG_FLAGS_TARGET juce::juce_recommended_config_flags)
+if(AUDYO_LOW_MEMORY_BUILD)
+    add_library(audyo_low_memory_flags INTERFACE)
+    target_compile_options(audyo_low_memory_flags INTERFACE $<$<CONFIG:Release>:-O1>)
+    set(AUDYO_CONFIG_FLAGS_TARGET audyo_low_memory_flags)
+endif()
 
 include(FetchContent)
 FetchContent_Declare(JUCE
@@ -47,6 +55,7 @@ set(AUDYO_SOURCES
     Source/Rack/ModuleRegistry.cpp
     Source/Rack/RackPresetManager.cpp
     Source/Modules/ModuleCatalog.cpp
+    Source/Modules/CutModule.cpp
     Source/UI/AudyoRackLookAndFeel.cpp
     Source/UI/ParamKnob.cpp
     Source/UI/SlotView.cpp
@@ -71,7 +80,7 @@ target_link_libraries(AudyoRack
         juce::juce_gui_basics
         juce::juce_gui_extra
     PUBLIC
-        juce::juce_recommended_config_flags)
+        ${AUDYO_CONFIG_FLAGS_TARGET})
 
 if(AUDYO_BUILD_TESTS)
     juce_add_console_app(AudyoRackTests PRODUCT_NAME "AudyoRackTests")
@@ -94,7 +103,7 @@ if(AUDYO_BUILD_TESTS)
             juce::juce_dsp
             juce::juce_gui_basics
             juce::juce_gui_extra
-            juce::juce_recommended_config_flags)
+            ${AUDYO_CONFIG_FLAGS_TARGET})
 
     enable_testing()
     add_test(NAME AudyoRackEngineTests COMMAND AudyoRackTests)
