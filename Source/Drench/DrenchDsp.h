@@ -501,9 +501,15 @@ public:
 
         for (int i = 0; i < numSamples; ++i)
         {
-            const auto mono = (left[i] + right[i]) * 0.5f;
-            const auto weighted = shelf.process (0, highPass.process (0, mono));
-            const auto energy = weighted * weighted;
+            // BS.1770: K-weight each channel, then sum the channel powers (weight 1.0 for L/R).
+            const auto weightedL = shelf.process (0, highPass.process (0, left[i]));
+            auto energy = weightedL * weightedL;
+
+            if (numChannels > 1)
+            {
+                const auto weightedR = shelf.process (1, highPass.process (1, right[i]));
+                energy += weightedR * weightedR;
+            }
 
             const auto write = writeIndex;
             const auto momentaryOld = (write + windowSize - momentarySamples) % windowSize;
