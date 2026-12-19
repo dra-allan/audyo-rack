@@ -35,7 +35,8 @@ juce::String buildUiStateJSON (const juce::StringArray& order)
 AudyoRackAudioProcessor::AudyoRackAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "PARAMETERS", drench::createParameterLayout()),
       uiStateJSON (makeDefaultUiStateJSON())
 {
@@ -289,7 +290,17 @@ bool AudyoRackAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts
     if (input != output)
         return false;
 
-    return input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo();
+    if (input != juce::AudioChannelSet::mono() && input != juce::AudioChannelSet::stereo())
+        return false;
+
+    if (layouts.inputBuses.size() > 1)
+    {
+        const auto& sc = layouts.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
+
+    return true;
 }
 
 void AudyoRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -329,7 +340,11 @@ void AudyoRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     hostPlaying.store (transport.isPlaying);
 
     engine.setParameters (buildParameterState());
-    engine.process (buffer, transport);
+
+    auto mainBuffer = getBusBuffer (buffer, true, 0);
+    const bool hasSc = getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
+    auto scBuffer = getBusBuffer (buffer, true, hasSc ? 1 : 0);
+    engine.process (mainBuffer, transport, hasSc ? &scBuffer : nullptr);
 }
 
 juce::AudioProcessorEditor* AudyoRackAudioProcessor::createEditor()

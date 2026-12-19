@@ -23,7 +23,8 @@ public:
     void setOrder (const juce::StringArray& moduleIds);
     juce::StringArray getOrder() const;
 
-    void process (juce::AudioBuffer<float>& buffer, const TransportState& transport);
+    void process (juce::AudioBuffer<float>& buffer, const TransportState& transport,
+                      const juce::AudioBuffer<float>* sidechain = nullptr);
 
     float getPeakDbL() const noexcept { return peakDbL.load(); }
     float getPeakDbR() const noexcept { return peakDbR.load(); }
@@ -51,7 +52,9 @@ private:
         float fastEnv = 0.0f, slowEnv = 0.0f;
     };
 
-    void processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport);
+    void processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport,
+                           const juce::AudioBuffer<float>* sidechain);
+    const juce::AudioBuffer<float>* currentSidechain = nullptr;
     void applyDelay (std::array<dsp::DelayLine, 2>& lines, juce::AudioBuffer<float>& buffer,
                      int channels, int samples);
     void applyMagnitude (DrenchParamState& params, float magnitude) const;

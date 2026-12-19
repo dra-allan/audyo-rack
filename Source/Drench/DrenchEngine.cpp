@@ -573,7 +573,8 @@ void DrenchEngine::finishTarget (juce::AudioBuffer<float>& buffer)
     }
 }
 
-void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportState& transport)
+void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportState& transport,
+                      const juce::AudioBuffer<float>* sidechain)
 {
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -583,7 +584,7 @@ void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportSta
 
     if (numSamples <= maximumBlock)
     {
-        processChunk (buffer, transport);
+        processChunk (buffer, transport, sidechain);
         return;
     }
 
@@ -596,12 +597,22 @@ void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportSta
 
         auto chunkTransport = transport;
         chunkTransport.ppqPosition += (double) start * (chunkTransport.bpm / 60.0) / currentSampleRate;
-        processChunk (chunk, chunkTransport);
+
+        const juce::AudioBuffer<float>* scChunk = nullptr;
+        if (sidechain != nullptr && sidechain->getNumSamples() >= start + length)
+        {
+            scChunk = new juce::AudioBuffer<float> (const_cast<float* const*> (sidechain->getArrayOfReadPointers()),
+                                                    sidechain->getNumChannels(), start, length);
+        }
+        processChunk (chunk, chunkTransport, scChunk);
+        delete scChunk;
     }
 }
 
-void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport)
+void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport,
+                           const juce::AudioBuffer<float>* sidechain)
 {
+    currentSidechain = sidechain;
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
 
