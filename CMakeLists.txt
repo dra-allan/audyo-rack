@@ -40,7 +40,7 @@ juce_add_binary_data(AudyoRackAssets
 
 juce_add_plugin(AudyoRack
     PRODUCT_NAME "DRENCH Audyo Rack"
-    COMPANY_NAME "Audyo Machine"
+    COMPANY_NAME "AUDYO MACHINE"
     BUNDLE_ID "com.audyomachine.audyorack"
     PLUGIN_MANUFACTURER_CODE Audm
     PLUGIN_CODE Audr

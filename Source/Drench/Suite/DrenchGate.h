@@ -41,7 +41,7 @@ public:
 
     float getGainReductionDb() const noexcept { return gainReductionDb.load(); }
 
-    void process (juce::AudioBuffer<float>& buffer, const GateParams& params)
+    void process (juce::AudioBuffer<float>& buffer, const GateParams& params, const juce::AudioBuffer<float>* sidechain = nullptr)
     {
         const int numChannels = juce::jmin (2, buffer.getNumChannels());
         const int numSamples = buffer.getNumSamples();
@@ -76,7 +76,10 @@ public:
 
             for (int ch = 0; ch < numChannels; ++ch)
             {
-                auto s = data[ch][i];
+                const auto scChannels = sidechain != nullptr ? sidechain->getNumChannels() : 0;
+                auto s = ! params.useSidechain ? data[ch][i]
+                    : (scChannels > 0 && i < sidechain->getNumSamples()
+                        ? sidechain->getSample (juce::jmin (ch, scChannels - 1), i) : 0.0f);
 
                 if (useHpf)
                     s = scHpf.process (ch, s);

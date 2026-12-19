@@ -103,6 +103,8 @@ void disableAll (drench::DrenchParamState& state)
     state.tone.enabled = false;
     state.movement.enabled = false;
     state.space.enabled = false;
+    state.delay.enabled = false;
+    state.reverb.enabled = false;
     state.width.enabled = false;
     state.underwater.enabled = false;
     state.output.enabled = false;
@@ -138,7 +140,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 197, "manifest has 197 parameters");
+    check ((int) specs.size() == 220, "manifest has 220 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -149,8 +151,8 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 197, "APVTS has 197 parameters");
-    check (drench::moduleIds().size() == 22, "manifest has 22 module ids");
+    check (processor.getParameters().size() == 220, "APVTS has 220 parameters");
+    check (drench::moduleIds().size() == 24, "manifest has 24 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
     check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
@@ -601,11 +603,13 @@ void testEngineBasics()
         panState.autoPan.depth = 100.0f;
         panState.autoPan.rateBeats = 0.5f;
         panState.autoPan.phaseDegrees = 0.0f;
+        panState.autoPan.wave = 1;
+        panState.autoPan.rateBeats = 8.0f;
         panState.autoPan.smooth = 100.0f;
         pan.setParameters (panState);
         auto panRight = makeConstant (2, block, 0.5f, 0.5f);
-        pan.process (panRight, makeTransport (0.125));
-        check (rms (panRight, 1, block - 1000, block) > rms (panRight, 0, block - 1000, block) * 2.0f,
+        pan.process (panRight, makeTransport (2.0));
+        check (rms (panRight, 1, 1500, 2000) > rms (panRight, 0, 1500, 2000) * 2.0f,
                "auto-pan moves energy to the right at phase 0.25");
     }
 
@@ -625,7 +629,7 @@ void testEngineBasics()
 
         auto onBeat = makeConstant (2, block, 0.5f, 0.5f);
         pump.process (onBeat, makeTransport (0.0));
-        check (rms (onBeat, 0, block / 2, block) < 0.01f, "pump fully ducks at beat phase zero");
+        check (rms (onBeat, 0, 150, 350) < 0.25f, "pump smoothly ducks near beat phase zero");
 
         auto offBeat = makeConstant (2, block, 0.5f, 0.5f);
         pump.process (offBeat, makeTransport (0.5));
@@ -1150,8 +1154,17 @@ void testMagnitudeAndTarget()
         const auto whole = runPump (100.0f);
         const auto half = runPump (50.0f);
         const auto none = runPump (0.0f);
-        const auto duck = std::pow (0.5f, 0.4f + 0.5f * 2.6f);
-        const auto expectedWhole = 0.5f * (1.0f - 0.8f * (1.0f - duck));
+        // Account for the sample-accurate beat phase and the pump gain smoothing.
+        const auto coefficient = (float) std::exp (-1.0 / (0.003 * sr));
+        float gain = 1.0f;
+        for (int i = 0; i <= 2000 - (int) (sr * 0.0015); ++i)
+        {
+            const auto phase = 0.5f + (float) i * 120.0f / (60.0f * (float) sr);
+            const auto duck = std::pow (phase, 0.4f + 0.5f * 2.6f);
+            const auto target = 1.0f - 0.8f * (1.0f - duck);
+            gain = target + coefficient * (gain - target);
+        }
+        const auto expectedWhole = 0.5f * gain;
         checkClose ((double) none, 0.5, 1.0e-5, "magnitude 0 pump is neutral");
         checkClose ((double) whole, expectedWhole, 1.0e-4, "magnitude 100 pump uses full depth");
         checkClose ((double) half, ((double) whole + (double) none) * 0.5, 1.0e-4,
@@ -1359,10 +1372,10 @@ void testStateRoundTrip()
     checkClose ((double) second.getParameterValueForUI ("deEsser.target"), -75.0, 0.01, "state restores deEsser.target");
 
     const auto order = second.getEngine().getOrder();
-    check (order.size() == 9 && order[0] == "input" && order[1] == "gate" && order[2] == "tone"
+    check (order.size() == 10 && order[0] == "input" && order[1] == "gate" && order[2] == "tone"
            && order[3] == "eq" && order[4] == "comp" && order[5] == "deEsser"
-           && order[6] == "transient" && order[7] == "output" && order[8] == "space",
-           "state restores suite chain order");
+           && order[6] == "transient" && order[7] == "output" && order[8] == "delay" && order[9] == "reverb",
+           "state restores suite chain order and migrates space");
 
     const auto ui = second.getUiStateVar();
     auto* object = ui.getDynamicObject();
@@ -1371,6 +1384,15 @@ void testStateRoundTrip()
     check (object != nullptr && object->getProperty ("userPresets").size() == 1, "state restores user presets");
 
     AudyoRackAudioProcessor presetLoad;
+    const auto initialOrder = presetLoad.getEngine().getOrder();
+    check (initialOrder.size() == 1 && initialOrder[0] == "tone", "fresh rack contains only the filter");
+    presetLoad.setUiStateJSON ("{\"order\":[\"tone\",\"delay\",\"reverb\"],\"solo\":\"delay\"}");
+    const auto soloOrder = presetLoad.getEngine().getOrder();
+    check (soloOrder.size() == 1 && soloOrder[0] == "delay", "solo changes the audio chain");
+    presetLoad.setUiStateJSON ("{\"order\":[\"tone\",\"delay\",\"reverb\"],\"solo\":null}");
+    check (presetLoad.getEngine().getOrder().size() == 3, "clearing solo restores the chain");
+    presetLoad.setUiStateJSON ("{\"order\":[]}");
+    check (presetLoad.getEngine().getOrder().isEmpty(), "an empty rack bypasses all modules");
     presetLoad.setParameterFromUI ("master.magnitude", juce::var (40.0));
     checkClose ((double) presetLoad.getParameterValueForUI ("master.magnitude"), 40.0, 0.01, "magnitude can be dialed down");
     presetLoad.setUiStateJSON ("{\"reason\":\"presetApply\",\"order\":[\"tone\"],"
@@ -1413,6 +1435,106 @@ void testLoudness()
     }
 }
 
+void testFilterAndLimiterEnvelopes()
+{
+    constexpr double sampleRate = 48000.0;
+    for (const int slope : { 12, 24, 36 })
+    {
+        drench::ToneModule tone;
+        tone.prepare (sampleRate, 4096);
+        drench::ToneParams params;
+        params.lowCut = 20.0f;
+        params.highCut = 1000.0f;
+        params.tilt = 0.0f;
+        params.slope = slope;
+        auto signal = makeSine (2, 48000, 1000.0, sampleRate, 0.5f);
+        const auto inputRms = rms (signal, 0, 24000, 48000);
+        tone.process (signal, params);
+        const auto gainDb = 20.0 * std::log10 (rms (signal, 0, 24000, 48000) / inputRms);
+        checkClose (gainDb, -3.0103, 0.05, "Butterworth cutoff at " + juce::String (slope) + " dB/oct");
+    }
+
+    auto renderLimiter = [] (float releaseMs)
+    {
+        drench::dsp::Limiter limiter;
+        limiter.prepare (sampleRate, 4096);
+        auto signal = makeConstant (2, 4096, 0.1f, 0.1f);
+        signal.setSample (0, 1000, 2.0f);
+        signal.setSample (1, 1000, 2.0f);
+        limiter.process (signal, -1.0f, releaseMs);
+        return signal;
+    };
+    {
+        drench::OutputModule output;
+        output.prepare (sampleRate, 4096);
+        drench::OutputParams params;
+        params.threshold = -12.0f;
+        params.ceiling = -3.0f;
+        params.softClip = false;
+        auto signal = makeSine (2, 48000, 1000.0, sampleRate, std::pow (10.0f, -30.0f / 20.0f));
+        auto dry = signal;
+        output.process (signal, dry, params);
+        const auto outputPeakDb = 20.0 * std::log10 (rms (signal, 0, 24000, 48000) * std::sqrt (2.0));
+        checkClose (outputPeakDb, -21.0, 0.05, "limiter threshold adds ceiling minus threshold gain");
+    }
+
+    auto fast = renderLimiter (10.0f);
+    auto slow = renderLimiter (500.0f);
+    const auto ceiling = std::pow (10.0f, -1.0f / 20.0f);
+    checkClose (fast.getSample (0, 1072), ceiling, 0.0001, "lookahead limits isolated peak");
+    check (fast.getSample (0, 1036) < fast.getSample (0, 1000)
+           && fast.getSample (0, 1036) > fast.getSample (0, 1071), "limiter ramps before the peak");
+    check (fast.getSample (0, 2000) > slow.getSample (0, 2000), "release controls recovery speed");
+}
+
+void testPumpFilterAndExternalDetection()
+{
+    constexpr double sr = 48000.0;
+    auto dry = makeSine (2, 4800, 8000.0, sr, 0.5f);
+    auto filtered = dry;
+    drench::PumpParams pump;
+    pump.depth = 0.0f;
+    pump.filterEnabled = true;
+    pump.cutoffLow = pump.cutoffHigh = 500.0f;
+    pump.filterAmount = 100.0f;
+    drench::PumpModule filter;
+    filter.prepare (sr, 512);
+    filter.process (filtered, pump, makeTransport());
+    check (rms (filtered, 0, 2400, 4800) < rms (dry, 0, 2400, 4800) * 0.1,
+           "pump filter attenuates high frequencies");
+
+    auto signal = makeSine (2, 4800, 6500.0, sr, 0.5f);
+    juce::AudioBuffer<float> silence (2, 4800);
+    silence.clear();
+    auto gateClosed = signal, gateOpen = signal;
+    drench::GateParams gateParams;
+    gateParams.useSidechain = true;
+    gateParams.thresholdDb = -25;
+    gateParams.attackMs = 0.1f;
+    gateParams.releaseMs = 1;
+    gateParams.holdMs = 0;
+    gateParams.scHpfHz = 20;
+    drench::GateModule gate;
+    gate.prepare (sr, 512);
+    gate.process (gateClosed, gateParams, &silence);
+    gate.reset();
+    gate.process (gateOpen, gateParams, &signal);
+    check (rms (gateClosed, 0, 2400, 4800) < rms (gateOpen, 0, 2400, 4800) * 0.02,
+           "gate follows external sidechain");
+
+    auto deDry = signal, deWet = signal;
+    drench::DeEsserParams deParams;
+    deParams.useSidechain = true;
+    deParams.thresholdDb = -40;
+    drench::DeEsserModule deEsser;
+    deEsser.prepare (sr, 512);
+    deEsser.process (deDry, deParams, &silence);
+    deEsser.reset();
+    deEsser.process (deWet, deParams, &signal);
+    check (rms (deWet, 0, 2400, 4800) < rms (deDry, 0, 2400, 4800) * 0.7,
+           "de-esser follows external sidechain");
+}
+
 int main()
 {
     testParameterManifest();
@@ -1421,6 +1543,8 @@ int main()
     testMagnitudeAndTarget();
     testStateRoundTrip();
     testLoudness();
+    testFilterAndLimiterEnvelopes();
+    testPumpFilterAndExternalDetection();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED")
               << " (" << (checks - failures) << "/" << checks << " checks)" << std::endl;

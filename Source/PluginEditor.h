@@ -4,10 +4,13 @@
 
 #if JUCE_WEB_BROWSER
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <juce_dsp/juce_dsp.h>
 #include "PluginProcessor.h"
 
 namespace audyo
 {
+
+class NativeRackPanel;
 
 class AudyoRackEditor : public juce::AudioProcessorEditor,
                         private juce::Timer,
@@ -22,6 +25,7 @@ public:
 
 private:
     void timerCallback() override;
+    void setNativeMode (bool enabled);
     void parameterChanged (const juce::String& parameterID, float newValue) override;
 
     void handleReady (const juce::var& payload);
@@ -40,6 +44,26 @@ private:
 
     AudyoRackAudioProcessor& processor;
     std::unique_ptr<juce::WebBrowserComponent> webView;
+    std::unique_ptr<NativeRackPanel> nativePanel;
+    juce::TextButton modeButton { "Native controls" };
+    juce::dsp::FFT visualFFT { 11 };
+    std::array<float, 8192> visualSamples {}, visualRightSamples {};
+    std::array<float, 2048> visualHistory {}, visualRightHistory {};
+    std::array<float, 4096> fftWork {};
+    std::array<float, 2048> fftWindow {};
+    struct ModuleVisualHistory
+    {
+        std::array<float, 2048> mono {}, right {};
+        int position = 0, silentTicks = 5;
+    };
+    std::array<ModuleVisualHistory, 24> moduleVisuals {};
+    std::array<drench::DrenchEngine::GateVisualBlock, 8192> gateBlocks {};
+    std::array<float, 256> gateInputHistory {}, gateOutputHistory {};
+    int gatePosition = 0, gateBucketSamples = 0, gateSilentTicks = 5;
+    int visualPosition = 0;
+    int silentTicks = 0;
+    bool nativeMode = false;
+    int loadingTicks = 0;
     bool pageLoaded = false;
     juce::CriticalSection gestureLock;
     juce::StringArray openGestures;

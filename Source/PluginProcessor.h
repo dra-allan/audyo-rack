@@ -59,6 +59,21 @@ public:
     /** Sets a parameter from a UI-facing raw value. */
     void setParameterFromUI (juce::StringRef id, const juce::var& value);
 
+    void enableVisuals (bool enabled) noexcept { visualsEnabled.store (enabled); engine.enableVisuals (enabled); }
+    int readVisualSamples (float* destination, float* right, int capacity) noexcept
+    {
+        const auto r = visualRead.load (std::memory_order_relaxed);
+        const auto w = visualWrite.load (std::memory_order_acquire);
+        const int count = (int) juce::jmin ((uint32_t) capacity, w - r);
+        for (int i = 0; i < count; ++i)
+        {
+            destination[i] = visualRing[(r + (uint32_t) i) & 8191u];
+            right[i] = visualRingRight[(r + (uint32_t) i) & 8191u];
+        }
+        visualRead.store (r + (uint32_t) count, std::memory_order_release);
+        return count;
+    }
+
     double getHostBpm() const noexcept { return hostBpm.load(); }
     double getHostPpq() const noexcept { return hostPpq.load(); }
     bool isHostPlaying() const noexcept { return hostPlaying.load(); }
@@ -76,6 +91,10 @@ private:
     std::vector<std::atomic<float>*> parameterPointers;
     mutable juce::CriticalSection uiStateLock;
     juce::String uiStateJSON;
+
+    std::array<float, 8192> visualRing {}, visualRingRight {};
+    std::atomic<uint32_t> visualRead { 0 }, visualWrite { 0 };
+    std::atomic<bool> visualsEnabled { false };
 
     std::atomic<double> hostBpm { 120.0 };
     std::atomic<double> hostPpq { 0.0 };

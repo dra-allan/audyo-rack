@@ -48,6 +48,7 @@ struct CompParams
     float scHpfHz = 20.0f;
     float mixPct = 100.0f;
     bool  rmsDetect = false;
+    bool useSidechain = false;
     float makeupDb = 0.0f;
     float target = 0.0f;
     bool focusEnabled = false;
@@ -57,6 +58,7 @@ struct CompParams
 
 struct GateParams
 {
+    bool useSidechain = false;
     bool  enabled = true;
     float thresholdDb = -45.0f;
     float rangeDb = -60.0f;
@@ -83,6 +85,7 @@ struct TransientParams
 
 struct DeEsserParams
 {
+    bool useSidechain = false;
     bool  enabled = true;
     float thresholdDb = -30.0f;
     float freqHz = 6500.0f;

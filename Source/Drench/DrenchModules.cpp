@@ -66,10 +66,23 @@ void ToneModule::updateCoefficients (const ToneParams& params)
         && activeSlope == params.slope)
         return;
 
-    for (int i = 0; i < 3; ++i)
+    // A cascade of identical Q sections loses 6 or 9 dB at the cutoff.
+    // Butterworth pole pairs keep the cutoff at -3 dB for every slope.
+    const int stages = juce::jlimit (1, 3, params.slope / 12);
+    for (int i = 0; i < stages; ++i)
     {
-        highPass[i].setHighPass (currentSampleRate, params.lowCut, 0.70710678);
-        lowPass[i].setLowPass (currentSampleRate, params.highCut, 0.70710678);
+        const auto q = 1.0 / (2.0 * std::sin (juce::MathConstants<double>::pi
+                                              * (2.0 * i + 1.0) / (4.0 * stages)));
+        highPass[i].setHighPass (currentSampleRate, params.lowCut, q);
+        lowPass[i].setLowPass (currentSampleRate, params.highCut, q);
+    }
+    if (activeSlope != params.slope)
+    {
+        for (int i = stages; i < 3; ++i)
+        {
+            highPass[i].reset();
+            lowPass[i].reset();
+        }
     }
 
     tilt.setHighShelf (currentSampleRate, 1800.0, params.tilt);
@@ -271,6 +284,74 @@ void SpaceModule::process (juce::AudioBuffer<float>& buffer, const SpaceParams& 
 
         if (numChannels > 1)
             right[i] = dryR * dryGain + (sendR[i] + reverbScratch.getReadPointer (0)[i] * 0.55f) * m;
+    }
+}
+
+void DelayModule::prepare (double sampleRate, int maximumBlockSize)
+{
+    juce::ignoreUnused (maximumBlockSize);
+    rate = sampleRate > 0 ? sampleRate : 48000.0;
+    for (auto& line : lines) line.prepare ((int) (rate * 4.1));
+    prepareSmoother (delayTime, rate, (float) (rate * 0.5));
+    prepareSmoother (feedback, rate, 0.35f);
+    prepareSmoother (wet, rate, 0.25f);
+    reset();
+}
+
+void DelayModule::reset()
+{
+    for (auto& line : lines) line.reset();
+}
+
+void DelayModule::process (juce::AudioBuffer<float>& buffer, const DelayParams& p, const TransportState& t)
+{
+    const int channels = juce::jmin (2, buffer.getNumChannels());
+    if (channels == 0) return;
+    delayTime.setTargetValue ((float) rate * juce::jlimit (0.01f, 4.0f, 60.0f / safeBpm (t.bpm) * syncMultiplier (p.sync)));
+    feedback.setTargetValue (juce::jlimit (0.0f, 0.9f, p.feedback * 0.01f));
+    wet.setTargetValue (clamp01 (p.mix * 0.01f));
+    auto* l = buffer.getWritePointer (0);
+    auto* r = channels > 1 ? buffer.getWritePointer (1) : l;
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        const auto d = delayTime.getNextValue(), f = feedback.getNextValue(), m = wet.getNextValue();
+        const auto dl = lines[0].read (d), dr = lines[1].read (d);
+        const auto il = l[i], ir = r[i];
+        lines[0].push (il + dl * f); lines[1].push (ir + dr * f);
+        l[i] = il * (1.0f - m) + dl * m;
+        if (channels > 1) r[i] = ir * (1.0f - m) + dr * m;
+    }
+}
+
+void ReverbModule::prepare (double sampleRate, int maximumBlockSize)
+{
+    tank.prepare (sampleRate, maximumBlockSize);
+    scratch.setSize (2, juce::jmax (1, maximumBlockSize), false, false, true);
+    prepareSmoother (wet, sampleRate, 0.25f);
+    variant = -1;
+    reset();
+}
+
+void ReverbModule::reset() { tank.reset(); }
+
+void ReverbModule::process (juce::AudioBuffer<float>& buffer, const ReverbParams& p)
+{
+    const int channels = juce::jmin (2, buffer.getNumChannels()), n = buffer.getNumSamples();
+    if (channels == 0 || n == 0 || n > scratch.getNumSamples()) return;
+    if (variant != p.type) { variant = p.type; tank.setVariant (variant); }
+    scratch.copyFrom (0, 0, buffer, 0, 0, n);
+    scratch.copyFrom (1, 0, buffer, channels > 1 ? 1 : 0, 0, n);
+    juce::AudioBuffer<float> view (scratch.getArrayOfWritePointers(), 2, n);
+    tank.process (view, p.decay, p.preDelay, p.type == 3, clamp01 (p.damping * 0.01f));
+    wet.setTargetValue (clamp01 (p.mix * 0.01f));
+    for (int i = 0; i < n; ++i)
+    {
+        const float m = wet.getNextValue();
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            auto* out = buffer.getWritePointer (ch);
+            out[i] = out[i] * (1.0f - m) + scratch.getReadPointer (ch)[i] * m;
+        }
     }
 }
 
@@ -484,7 +565,8 @@ void OutputModule::process (juce::AudioBuffer<float>& buffer, const juce::AudioB
         return;
 
     mix.setTargetValue (clamp01 (params.masterMix * 0.01f));
-    trimGain.setTargetValue (dsp::dbToGain (params.trim));
+    const auto limiterGain = params.ceiling < 0.0f ? params.ceiling - params.threshold : 0.0f;
+    trimGain.setTargetValue (dsp::dbToGain (params.trim + limiterGain));
 
     float* left = buffer.getWritePointer (0);
     float* right = numChannels > 1 ? buffer.getWritePointer (1) : left;
@@ -533,7 +615,7 @@ void OutputModule::process (juce::AudioBuffer<float>& buffer, const juce::AudioB
         right[i] = outR;
     }
 
-    lastGainReductionDb = limiter.process (buffer, params.ceiling);
+    lastGainReductionDb = limiter.process (buffer, params.ceiling, params.releaseMs);
 }
 
 //==============================================================================
@@ -671,12 +753,16 @@ void PumpModule::prepare (double sampleRate, int maximumBlockSize)
     juce::ignoreUnused (maximumBlockSize);
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     prepareSmoother (mix, currentSampleRate, 1.0f);
+    gainCoefficient = (float) std::exp (-1.0 / (0.003 * currentSampleRate));
     reset();
 }
 
 void PumpModule::reset()
 {
+    smoothedGain = 1.0f;
     freePhase = 0.0;
+    filterIc1.fill (0.0f);
+    filterIc2.fill (0.0f);
 }
 
 void PumpModule::process (juce::AudioBuffer<float>& buffer, const PumpParams& params, const TransportState& transport)
@@ -692,6 +778,13 @@ void PumpModule::process (juce::AudioBuffer<float>& buffer, const PumpParams& pa
     const auto exponent = 0.4f + clamp01 (params.shape * 0.01f) * 2.6f;
     const auto m = clamp01 (params.mix * 0.01f);
     mix.setTargetValue (m);
+    gainCoefficient = (float) std::exp (-1.0 / (juce::jmax (0.5f, params.smoothMs) * 0.001 * currentSampleRate));
+    const auto phaseOffset = params.phaseDegrees / 360.0f;
+    const auto filterWet = clamp01 (params.filterAmount * 0.01f);
+    const auto q = juce::jlimit (0.5f, 5.0f, params.resonance);
+    const auto low = juce::jlimit (20.0f, (float) (currentSampleRate * 0.45), params.cutoffLow);
+    const auto high = juce::jlimit (low, (float) (currentSampleRate * 0.45), params.cutoffHigh);
+    float a1 = 1.0f, g = 0.0f;
 
     float* left = buffer.getWritePointer (0);
     float* right = numChannels > 1 ? buffer.getWritePointer (1) : left;
@@ -702,7 +795,7 @@ void PumpModule::process (juce::AudioBuffer<float>& buffer, const PumpParams& pa
 
         if (transport.hostPositionValid && transport.isPlaying)
         {
-            phase = (float) std::fmod (transport.ppqPosition / (double) beats, 1.0);
+            phase = (float) std::fmod ((transport.ppqPosition + (double) i * bpm / (60.0 * currentSampleRate)) / (double) beats, 1.0);
             if (phase < 0.0f)
                 phase += 1.0f;
         }
@@ -714,14 +807,41 @@ void PumpModule::process (juce::AudioBuffer<float>& buffer, const PumpParams& pa
                 freePhase -= 1.0;
         }
 
+        phase += phaseOffset;
+        phase -= std::floor (phase);
         const auto duckEnv = std::pow (juce::jlimit (0.0f, 1.0f, phase), exponent);
         const auto gain = 1.0f - depth * (1.0f - duckEnv);
         const auto wet = mix.getNextValue();
 
         const auto pumpGain = 1.0f - wet + wet * gain;
-        left[i] *= pumpGain;
+        smoothedGain = pumpGain + gainCoefficient * (smoothedGain - pumpGain);
+        if (params.filterEnabled && filterWet > 0.0f)
+        {
+            // Update the stable TPT low-pass coefficients every 16 samples.
+            if ((i & 15) == 0)
+            {
+                const auto cutoff = low * std::pow (high / low, 1.0f - wet * (1.0f - duckEnv));
+                g = std::tan (juce::MathConstants<float>::pi * cutoff / (float) currentSampleRate);
+                a1 = 1.0f / (1.0f + g * (g + 1.0f / q));
+            }
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                auto& sample = ch == 0 ? left[i] : right[i];
+                const auto v1 = a1 * (filterIc1[(size_t) ch] + g * (sample - filterIc2[(size_t) ch]));
+                const auto v2 = filterIc2[(size_t) ch] + g * v1;
+                filterIc1[(size_t) ch] = 2.0f * v1 - filterIc1[(size_t) ch];
+                filterIc2[(size_t) ch] = 2.0f * v2 - filterIc2[(size_t) ch];
+                sample += (v2 - sample) * filterWet * wet;
+            }
+        }
+        else if ((i & 15) == 0)
+        {
+            filterIc1.fill (0.0f);
+            filterIc2.fill (0.0f);
+        }
+        left[i] *= smoothedGain;
         if (numChannels > 1)
-            right[i] *= pumpGain;
+            right[i] *= smoothedGain;
     }
 }
 
@@ -849,7 +969,7 @@ void AutoPanModule::process (juce::AudioBuffer<float>& buffer, const AutoPanPara
 
         if (transport.hostPositionValid && transport.isPlaying)
         {
-            phase = (float) std::fmod (((transport.ppqPosition / (double) beats) + phaseOffset), 1.0);
+            phase = (float) std::fmod ((((transport.ppqPosition + (double) i * bpm / (60.0 * currentSampleRate)) / (double) beats) + phaseOffset), 1.0);
             if (phase < 0.0f)
                 phase += 1.0f;
         }
@@ -863,7 +983,11 @@ void AutoPanModule::process (juce::AudioBuffer<float>& buffer, const AutoPanPara
 
         const auto sine = std::sin (phase * twoPi);
         const auto square = sine >= 0.0f ? 1.0f : -1.0f;
-        const auto wave = square * (1.0f - smooth) + sine * smooth;
+        const float triangle = 1.0f - 4.0f * std::abs (phase - 0.5f);
+        const float saw = 2.0f * phase - 1.0f;
+        const float wave = params.wave == 1 ? sine : params.wave == 2 ? triangle
+                         : params.wave == 3 ? saw : params.wave == 4 ? square
+                         : square * (1.0f - smooth) + sine * smooth;
         const auto pan = wave * depth;
         const auto panPosition = (pan + 1.0f) * 0.5f;
         const auto newLeft = std::cos (panPosition * 0.5f * pi) * juce::MathConstants<float>::sqrt2;

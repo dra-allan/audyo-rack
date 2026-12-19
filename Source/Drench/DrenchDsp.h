@@ -408,13 +408,19 @@ public:
         rampSum = (double) attackRamp.size();
     }
 
-    float process (juce::AudioBuffer<float>& buffer, float ceilingDb)
+    float process (juce::AudioBuffer<float>& buffer, float ceilingDb, float releaseMs = 60.0f)
     {
         maxGainReductionDb = 0.0f;
 
         if (ceilingDb >= 0.0f)
             return 0.0f;
 
+        const auto boundedRelease = juce::jlimit (1.0f, 1000.0f, releaseMs);
+        if (boundedRelease != lastReleaseMs)
+        {
+            releaseCoefficient = 1.0f - std::exp (-1.0f / (float) (boundedRelease * 0.001 * sampleRate));
+            lastReleaseMs = boundedRelease;
+        }
         const auto ceiling = dbToGain (ceilingDb);
         const auto numChannels = juce::jmin (2, buffer.getNumChannels());
         const auto numSamples = buffer.getNumSamples();
@@ -452,7 +458,9 @@ public:
             rampSum += (double) windowMin - (double) attackRamp[(size_t) rampPos];
             attackRamp[(size_t) rampPos] = windowMin;
             rampPos = (rampPos + 1) % (int) attackRamp.size();
-            const auto targetGain = juce::jmin (windowMin, (float) (rampSum / (double) attackRamp.size()));
+            // Every minimum in this average includes the delayed sample.
+            // Using the instantaneous minimum here would defeat the attack ramp.
+            const auto targetGain = juce::jlimit (0.0f, 1.0f, (float) (rampSum / (double) attackRamp.size()));
 
             if (targetGain < gain)
                 gain = targetGain;
@@ -474,6 +482,7 @@ private:
     double sampleRate = 48000.0;
     int lookaheadSamples = 72;
     float releaseCoefficient = 0.001f;
+    float lastReleaseMs = -1.0f;
     float envelope = 0.0f;
     float gain = 1.0f;
     float maxGainReductionDb = 0.0f;

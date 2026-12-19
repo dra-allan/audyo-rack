@@ -34,6 +34,7 @@ public:
     void reset()
     {
         bandPass.reset();
+        detectorBandPass.reset();
         detector = 0.0f;
         reductionEnvDb = 0.0f;
         gainReductionDb.store (0.0f);
@@ -41,7 +42,7 @@ public:
 
     float getGainReductionDb() const noexcept { return gainReductionDb.load(); }
 
-    void process (juce::AudioBuffer<float>& buffer, const DeEsserParams& params)
+    void process (juce::AudioBuffer<float>& buffer, const DeEsserParams& params, const juce::AudioBuffer<float>* sidechain = nullptr)
     {
         const int numChannels = juce::jmin (2, buffer.getNumChannels());
         const int numSamples = buffer.getNumSamples();
@@ -75,7 +76,15 @@ public:
             for (int ch = 0; ch < numChannels; ++ch)
             {
                 band[ch] = bandPass.process (ch, data[ch][i]);
-                level = juce::jmax (level, std::abs (band[ch]));
+                auto detection = band[ch];
+                if (params.useSidechain)
+                {
+                    const auto scChannels = sidechain != nullptr ? sidechain->getNumChannels() : 0;
+                    const auto input = scChannels > 0 && i < sidechain->getNumSamples()
+                        ? sidechain->getSample (juce::jmin (ch, scChannels - 1), i) : 0.0f;
+                    detection = detectorBandPass.process (ch, input);
+                }
+                level = juce::jmax (level, std::abs (detection));
             }
 
             detector = juce::jmax (level, detector * detectorDecay);
@@ -120,9 +129,14 @@ private:
         bandPass.b2 = -alpha / a0;
         bandPass.a1 = (-2.0 * cosW) / a0;
         bandPass.a2 = (1.0 - alpha) / a0;
+        detectorBandPass.b0 = bandPass.b0;
+        detectorBandPass.b1 = bandPass.b1;
+        detectorBandPass.b2 = bandPass.b2;
+        detectorBandPass.a1 = bandPass.a1;
+        detectorBandPass.a2 = bandPass.a2;
     }
 
-    dsp::Biquad bandPass;
+    dsp::Biquad bandPass, detectorBandPass;
     std::atomic<float> gainReductionDb { 0.0f };
     double currentSampleRate = 48000.0;
     float detectorDecay = 0.99f;

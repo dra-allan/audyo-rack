@@ -49,7 +49,7 @@ AudyoRackAudioProcessor::~AudyoRackAudioProcessor() = default;
 
 juce::String AudyoRackAudioProcessor::makeDefaultUiStateJSON()
 {
-    return "{\"order\":[\"tone\",\"movement\",\"space\",\"width\",\"underwater\",\"output\"],"
+    return "{\"order\":[\"tone\"],"
            "\"bpm\":120,\"presetIndex\":0,\"activeSlot\":\"A\","
            "\"snapshots\":{\"A\":null,\"B\":null},\"userPresets\":[]}";
 }
@@ -133,6 +133,8 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     static constexpr float ceilings[4] { -0.1f, -0.3f, -1.0f, 0.0f };
     s.output.ceiling = ceilings[(size_t) juce::jlimit (0, 3, ci ("output.ceiling"))];
     s.output.lufsMomentary = ci ("output.lufsMode") == 0;
+    s.output.threshold = f ("output.threshold");
+    s.output.releaseMs = f ("output.release");
     s.output.softClip = b ("output.softClip");
     s.output.masterMix = f ("output.masterMix");
     s.output.monoCheck = b ("output.monoCheck");
@@ -165,6 +167,13 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.pump.rateBeats = pumpRates[(size_t) juce::jlimit (0, 2, ci ("pump.rate"))];
     s.pump.shape = f ("pump.shape");
     s.pump.mix = f ("pump.mix");
+    s.pump.filterEnabled = b ("pump.filterEnabled");
+    s.pump.cutoffLow = f ("pump.cutoffLow");
+    s.pump.cutoffHigh = f ("pump.cutoffHigh");
+    s.pump.resonance = f ("pump.resonance");
+    s.pump.filterAmount = f ("pump.filterAmount");
+    s.pump.smoothMs = f ("pump.smooth");
+    s.pump.phaseDegrees = f ("pump.phase");
 
     s.lofiDrift.enabled = b ("lofiDrift.enabled");
     s.lofiDrift.wobble = f ("lofiDrift.wobble");
@@ -178,6 +187,17 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.autoPan.rateBeats = autoPanRates[(size_t) juce::jlimit (0, 3, ci ("autoPan.rate"))];
     s.autoPan.phaseDegrees = f ("autoPan.phase");
     s.autoPan.smooth = f ("autoPan.smooth");
+    s.autoPan.wave = juce::jlimit (0, 4, ci ("autoPan.wave"));
+    s.delay.enabled = b ("delay.enabled");
+    s.delay.sync = juce::jlimit (0, 4, ci ("delay.sync"));
+    s.delay.feedback = f ("delay.feedback");
+    s.delay.mix = f ("delay.mix");
+    s.reverb.enabled = b ("reverb.enabled");
+    s.reverb.type = juce::jlimit (0, 4, ci ("reverb.type"));
+    s.reverb.decay = f ("reverb.decay");
+    s.reverb.preDelay = f ("reverb.preDelay");
+    s.reverb.damping = f ("reverb.damping");
+    s.reverb.mix = f ("reverb.mix");
 
     s.input.enabled = b ("input.enabled");
     s.input.gainDb = f ("input.gain");
@@ -230,10 +250,12 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.comp.rmsDetect = ci ("comp.detect") == 1;
     s.comp.makeupDb = f ("comp.makeup");
     s.comp.target = f ("comp.target");
+    s.comp.useSidechain = b ("comp.useSc");
     s.comp.focusEnabled = b ("comp.focusEnabled");
     s.comp.focusLow = f ("comp.focusLow");
     s.comp.focusHigh = f ("comp.focusHigh");
 
+    s.gate.useSidechain = b ("gate.useSc");
     s.gate.enabled = b ("gate.enabled");
     s.gate.thresholdDb = f ("gate.thresh");
     s.gate.rangeDb = f ("gate.range");
@@ -254,6 +276,7 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.transient.focusLow = f ("transient.focusLow");
     s.transient.focusHigh = f ("transient.focusHigh");
 
+    s.deEsser.useSidechain = b ("deEsser.useSc");
     s.deEsser.enabled = b ("deEsser.enabled");
     s.deEsser.thresholdDb = f ("deEsser.thresh");
     s.deEsser.freqHz = f ("deEsser.freq");
@@ -391,6 +414,21 @@ void AudyoRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     const bool hasSc = getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
     auto scBuffer = getBusBuffer (buffer, true, hasSc ? 1 : 0);
     engine.process (mainBuffer, transport, hasSc ? &scBuffer : nullptr);
+
+    if (visualsEnabled.load (std::memory_order_relaxed) && mainBuffer.getNumChannels() > 0)
+    {
+        auto w = visualWrite.load (std::memory_order_relaxed);
+        const auto r = visualRead.load (std::memory_order_acquire);
+        const int count = juce::jmin (mainBuffer.getNumSamples(), (int) (8192u - (w - r)));
+        const auto* left = mainBuffer.getReadPointer (0);
+        const auto* right = mainBuffer.getNumChannels() > 1 ? mainBuffer.getReadPointer (1) : left;
+        for (int i = 0; i < count; ++i)
+        {
+            visualRing[(w + (uint32_t) i) & 8191u] = left[i];
+            visualRingRight[(w + (uint32_t) i) & 8191u] = right[i];
+        }
+        visualWrite.store (w + (uint32_t) count, std::memory_order_release);
+    }
 }
 
 juce::AudioProcessorEditor* AudyoRackAudioProcessor::createEditor()
@@ -422,23 +460,81 @@ void AudyoRackAudioProcessor::applyOrderFromJSON (const juce::String& json)
         if (order.isArray())
         {
             juce::StringArray ids;
+            const auto solo = object->getProperty ("solo").toString();
             for (const auto& item : *order.getArray())
                 ids.add (item.toString());
 
-            if (! ids.isEmpty())
-                engine.setOrder (ids);
+            if (solo.isNotEmpty() && ids.contains (solo))
+                ids = juce::StringArray { solo };
+
+            engine.setOrder (ids);
         }
     }
 }
 
 void AudyoRackAudioProcessor::setUiStateJSON (const juce::String& json)
 {
+    auto normalized = json;
+    auto parsedUi = juce::JSON::parse (json);
+    if (auto* object = parsedUi.getDynamicObject())
+    {
+        auto order = object->getProperty ("order");
+        if (order.isArray())
+        {
+            juce::StringArray ids;
+            for (const auto& item : *order.getArray())
+                ids.add (item.toString());
+
+            if (ids.contains ("space"))
+            {
+                const auto copyParameter = [this] (const char* from, const char* to)
+                {
+                    auto* source = apvts.getRawParameterValue (from);
+                    auto* dest = apvts.getParameter (to);
+                    if (source != nullptr && dest != nullptr)
+                        dest->setValueNotifyingHost (dest->convertTo0to1 (source->load()));
+                };
+                if (! ids.contains ("delay"))
+                {
+                    copyParameter ("space.enabled", "delay.enabled");
+                    copyParameter ("space.delaySync", "delay.sync");
+                    copyParameter ("space.feedback", "delay.feedback");
+                    copyParameter ("space.mix", "delay.mix");
+                }
+                if (! ids.contains ("reverb"))
+                {
+                    copyParameter ("space.enabled", "reverb.enabled");
+                    copyParameter ("space.reverbType", "reverb.type");
+                    copyParameter ("space.decay", "reverb.decay");
+                    copyParameter ("space.preDelay", "reverb.preDelay");
+                    copyParameter ("space.mix", "reverb.mix");
+                }
+                juce::Array<juce::var> migrated;
+                juce::StringArray seen;
+                for (const auto& id : ids)
+                {
+                    const auto expanded = id == "space" ? juce::StringArray { "delay", "reverb" }
+                                                        : juce::StringArray { id };
+                    for (const auto& next : expanded)
+                        if (! seen.contains (next) && seen.size() < 25)
+                        {
+                            seen.add (next);
+                            migrated.add (next);
+                        }
+                }
+                object->setProperty ("order", juce::var (migrated));
+                if (object->getProperty ("solo").toString() == "space")
+                    object->setProperty ("solo", juce::var());
+                normalized = juce::JSON::toString (parsedUi, false);
+            }
+        }
+    }
     {
         const juce::ScopedLock lock (uiStateLock);
-        uiStateJSON = json.isNotEmpty() ? json : makeDefaultUiStateJSON();
+        uiStateJSON = normalized.isNotEmpty() ? normalized : makeDefaultUiStateJSON();
     }
 
-    applyOrderFromJSON (json);
+    applyOrderFromJSON (normalized);
 
     const auto parsed = juce::JSON::parse (json);
     if (auto* object = parsed.getDynamicObject())

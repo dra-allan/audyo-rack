@@ -1,6 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <memory>
 #include <vector>
 #include "DrenchModules.h"
 
@@ -26,6 +29,22 @@ public:
     void process (juce::AudioBuffer<float>& buffer, const TransportState& transport,
                       const juce::AudioBuffer<float>* sidechain = nullptr);
 
+    static constexpr int visualModuleCount = 24;
+    static bool hasVisualTap (int index) noexcept
+    {
+        switch (index)
+        {
+            case 0: case 3: case 4: case 8: case 10: case 12: case 14:
+            case 15: case 16: case 17: case 18: case 19: case 20: case 22: case 23:
+                return true;
+            default: return false;
+        }
+    }
+    struct GateVisualBlock { float input = 0.0f, output = 0.0f; int samples = 0; };
+    int readGateVisual (GateVisualBlock* destination, int capacity) noexcept;
+    void enableVisuals (bool enabled) noexcept { visualEnabled.store (enabled, std::memory_order_relaxed); }
+    int readModuleVisual (int index, float* left, float* right, int capacity) noexcept;
+
     float getPeakDbL() const noexcept { return peakDbL.load(); }
     float getPeakDbR() const noexcept { return peakDbR.load(); }
     float getMomentaryLufs() const noexcept { return loudness.momentaryLufs.load(); }
@@ -40,6 +59,19 @@ public:
     int getLatencySamples() const noexcept { return latencySamples; }
 
 private:
+    // Single audio-thread producer and editor-thread consumer. Full rings drop new samples.
+    struct VisualTap
+    {
+        std::array<float, 8192> left {}, right {};
+        std::atomic<uint32_t> read { 0 }, write { 0 };
+    };
+    std::unique_ptr<VisualTap[]> visualTaps { std::make_unique<VisualTap[]> (visualModuleCount) };
+    std::array<GateVisualBlock, 8192> gateVisualBlocks {};
+    std::atomic<uint32_t> gateVisualRead { 0 }, gateVisualWrite { 0 };
+    void writeGateVisual (float input, float output, int samples) noexcept;
+    std::atomic<bool> visualEnabled { false };
+    void writeModuleVisual (int index, const juce::AudioBuffer<float>& buffer) noexcept;
+
     struct TargetDetector
     {
         void prepare (double sampleRate);
@@ -66,6 +98,8 @@ private:
     ToneModule toneModule;
     MovementModule movementModule;
     SpaceModule spaceModule;
+    DelayModule delayModule;
+    ReverbModule reverbModule;
     WidthModule widthModule;
     UnderwaterModule underwaterModule;
     OutputModule outputModule;

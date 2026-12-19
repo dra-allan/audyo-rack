@@ -5,6 +5,7 @@
 #include <cstring>
 #include <optional>
 #include "BinaryData.h"
+#include "NativeRackPanel.h"
 
 namespace audyo
 {
@@ -33,10 +34,13 @@ AudyoRackEditor::AudyoRackEditor (AudyoRackAudioProcessor& processorToEdit)
     : AudioProcessorEditor (processorToEdit),
       processor (processorToEdit)
 {
+    processor.enableVisuals (true);
+    for (int i = 0; i < 2048; ++i)
+        fftWindow[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / 2047.0f);
     setOpaque (true);
-    setSize (1264, 720);
     setResizable (true, true);
-    setResizeLimits (948, 540, 1920, 1200);
+    setResizeLimits (800, 480, 1920, 1200);
+    setSize (1000, 600);
 
     auto options = juce::WebBrowserComponent::Options{}
         .withNativeIntegrationEnabled()
@@ -64,12 +68,16 @@ AudyoRackEditor::AudyoRackEditor (AudyoRackAudioProcessor& processorToEdit)
     for (const auto& spec : drench::allParameters())
         processor.getValueTreeState().addParameterListener (spec.id, this);
 
+    addAndMakeVisible (modeButton);
+    modeButton.onClick = [this] { setNativeMode (! nativeMode); };
+    resized();
     webView->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
     startTimerHz (30);
 }
 
 AudyoRackEditor::~AudyoRackEditor()
 {
+    processor.enableVisuals (false);
     stopTimer();
 
     for (const auto& spec : drench::allParameters())
@@ -80,13 +88,59 @@ AudyoRackEditor::~AudyoRackEditor()
 
 void AudyoRackEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black);
+    g.fillAll (juce::Colour (0xff161b23));
+    g.setColour (juce::Colour (0xffc9d3df));
+    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.drawText ("AUDYO MACHINE  /  DRENCH", 12, 0, 280, 30, juce::Justification::centredLeft);
+    if (! pageLoaded && ! nativeMode)
+    {
+        g.setColour (juce::Colours::white);
+        g.drawText ("Loading rack view. Native controls are available above.",
+                    getLocalBounds().reduced (20), juce::Justification::centred);
+    }
 }
 
 void AudyoRackEditor::resized()
 {
+    auto area = getLocalBounds();
+    auto header = area.removeFromTop (30);
+    modeButton.setBounds (header.removeFromRight (132).reduced (3));
     if (webView != nullptr)
-        webView->setBounds (getLocalBounds());
+        webView->setBounds (area);
+    if (nativePanel != nullptr)
+        nativePanel->setBounds (area);
+}
+
+void AudyoRackEditor::setNativeMode (bool enabled)
+{
+    nativeMode = enabled;
+    if (enabled)
+    {
+        if (nativePanel == nullptr)
+            nativePanel = std::make_unique<NativeRackPanel> (processor);
+        else
+            nativePanel->refresh();
+        addAndMakeVisible (*nativePanel);
+        if (webView != nullptr) webView->setVisible (false);
+        modeButton.setButtonText ("Rack view");
+    }
+    else
+    {
+        if (nativePanel != nullptr) nativePanel->setVisible (false);
+        if (webView != nullptr)
+        {
+            webView->setVisible (true);
+            if (! pageLoaded)
+            {
+                loadingTicks = 0;
+                webView->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
+            }
+        }
+        modeButton.setButtonText ("Native controls");
+        if (pageLoaded) pushFullStateToWebView();
+    }
+    resized();
+    repaint();
 }
 
 void AudyoRackEditor::evaluate (const juce::String& script)
@@ -98,7 +152,8 @@ void AudyoRackEditor::evaluate (const juce::String& script)
 void AudyoRackEditor::handleReady (const juce::var&)
 {
     pageLoaded = true;
-    pushFullStateToWebView();
+    if (! nativeMode) pushFullStateToWebView();
+    repaint();
 }
 
 void AudyoRackEditor::handleParamBegin (const juce::var& payload)
@@ -206,6 +261,179 @@ void AudyoRackEditor::pushMeterData()
     data->setProperty ("truePeak", (double) juce::jlimit (-60.0f, 6.0f, processor.getEngine().getTruePeakDb()));
     data->setProperty ("gr", (double) juce::jlimit (0.0f, 24.0f, processor.getEngine().getGainReductionDb()));
 
+    const int count = processor.readVisualSamples (visualSamples.data(), visualRightSamples.data(), (int) visualSamples.size());
+    if (count > 0)
+    {
+        silentTicks = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            visualHistory[(size_t) visualPosition] = 0.5f * (visualSamples[(size_t) i] + visualRightSamples[(size_t) i]);
+            visualRightHistory[(size_t) visualPosition] = visualRightSamples[(size_t) i];
+            visualPosition = (visualPosition + 1) & 2047;
+        }
+    }
+    else if (++silentTicks > 3)
+    {
+        visualHistory.fill (0.0f);
+        visualRightHistory.fill (0.0f);
+    }
+
+    juce::Array<juce::var> wave, spectrum;
+    for (int i = 0; i < 256; ++i)
+    {
+        const int start = (visualPosition + i * 8) & 2047;
+        float peak = 0.0f;
+        for (int j = 0; j < 8; ++j)
+        {
+            const float v = visualHistory[(size_t) ((start + j) & 2047)];
+            if (std::abs (v) > std::abs (peak)) peak = v;
+        }
+        wave.add ((double) juce::jlimit (-1.0f, 1.0f, peak));
+    }
+    fftWork.fill (0.0f);
+    for (int i = 0; i < 2048; ++i)
+        fftWork[(size_t) i] = visualHistory[(size_t) ((visualPosition + i) & 2047)] * fftWindow[(size_t) i];
+    visualFFT.performFrequencyOnlyForwardTransform (fftWork.data());
+    const double rate = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0;
+    const double upper = juce::jmin (20000.0, rate * 0.5);
+    for (int i = 0; i < 64; ++i)
+    {
+        const auto bin = [rate, upper] (int n) {
+            return juce::jlimit (1, 1023, (int) std::floor (20.0 * std::pow (upper / 20.0, n / 64.0) * 2048.0 / rate));
+        };
+        const int lo = bin (i), hi = juce::jmax (lo, bin (i + 1));
+        float magnitude = 0.0f;
+        for (int k = lo; k <= hi; ++k) magnitude = juce::jmax (magnitude, fftWork[(size_t) k]);
+        const float db = 20.0f * std::log10 (juce::jmax (1.0e-7f, magnitude / 512.0f));
+        spectrum.add ((double) juce::jlimit (0.0f, 1.0f, (db + 90.0f) / 90.0f));
+    }
+    juce::Array<juce::var> stereo;
+    for (int i = 0; i < 128; ++i)
+    {
+        const int pos = (visualPosition + i * 16) & 2047;
+        const float mid = visualHistory[(size_t) pos], right = visualRightHistory[(size_t) pos];
+        stereo.add ((double) (2.0f * mid - right));
+        stereo.add ((double) right);
+    }
+    const int gateCount = processor.getEngine().readGateVisual (gateBlocks.data(), (int) gateBlocks.size());
+    const int bucketSize = juce::jmax (1, (int) (rate * 0.016));
+    if (gateCount > 0)
+    {
+        gateSilentTicks = 0;
+        for (int i = 0; i < gateCount; ++i)
+        {
+            const auto& block = gateBlocks[(size_t) i];
+            int remaining = block.samples;
+            while (remaining > 0)
+            {
+                gateInputHistory[(size_t) gatePosition] = juce::jmax (gateInputHistory[(size_t) gatePosition], block.input);
+                gateOutputHistory[(size_t) gatePosition] = juce::jmax (gateOutputHistory[(size_t) gatePosition], block.output);
+                const int consumed = juce::jmin (remaining, bucketSize - gateBucketSamples);
+                remaining -= consumed;
+                gateBucketSamples += consumed;
+                if (gateBucketSamples >= bucketSize)
+                {
+                    gateBucketSamples = 0;
+                    gatePosition = (gatePosition + 1) & 255;
+                    gateInputHistory[(size_t) gatePosition] = 0.0f;
+                    gateOutputHistory[(size_t) gatePosition] = 0.0f;
+                }
+            }
+        }
+    }
+    else if (++gateSilentTicks > 3)
+    {
+        gateInputHistory.fill (0.0f);
+        gateOutputHistory.fill (0.0f);
+        gateBucketSamples = 0;
+    }
+    if (gateSilentTicks <= 3)
+    {
+        juce::Array<juce::var> inputEnvelope, outputEnvelope;
+        for (int i = 0; i < 256; ++i)
+        {
+            const int pos = (gatePosition + 1 + i) & 255;
+            inputEnvelope.add ((double) gateInputHistory[(size_t) pos]);
+            outputEnvelope.add ((double) gateOutputHistory[(size_t) pos]);
+        }
+        juce::DynamicObject::Ptr gateData (new juce::DynamicObject());
+        gateData->setProperty ("input", juce::var (inputEnvelope));
+        gateData->setProperty ("output", juce::var (outputEnvelope));
+        data->setProperty ("gateHistory", juce::var (gateData.get()));
+    }
+    juce::DynamicObject::Ptr moduleData (new juce::DynamicObject());
+    const auto& ids = drench::moduleIds();
+    for (int index = 0; index < juce::jmin (ids.size(), 24); ++index)
+    {
+        if (! drench::DrenchEngine::hasVisualTap (index)) continue;
+        auto& history = moduleVisuals[(size_t) index];
+        const int n = processor.getEngine().readModuleVisual (index, visualSamples.data(), visualRightSamples.data(), (int) visualSamples.size());
+        if (n > 0)
+        {
+            history.silentTicks = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                history.mono[(size_t) history.position] = 0.5f * (visualSamples[(size_t) i] + visualRightSamples[(size_t) i]);
+                history.right[(size_t) history.position] = visualRightSamples[(size_t) i];
+                history.position = (history.position + 1) & 2047;
+            }
+        }
+        else if (++history.silentTicks > 3) continue;
+
+        juce::DynamicObject::Ptr item (new juce::DynamicObject());
+        float peak = 0.0f;
+        juce::Array<juce::var> moduleWave;
+        for (int i = 0; i < 256; ++i)
+        {
+            float value = 0.0f;
+            for (int j = 0; j < 8; ++j)
+            {
+                float v = history.mono[(size_t) ((history.position + i * 8 + j) & 2047)];
+                if (std::abs (v) > std::abs (value)) value = v;
+            }
+            peak = juce::jmax (peak, std::abs (value));
+            moduleWave.add ((double) juce::jlimit (-1.0f, 1.0f, value));
+        }
+        item->setProperty ("signal", peak > 0.0003f);
+        item->setProperty ("wave", juce::var (moduleWave));
+        if (index == 0 || index == 12 || index == 16 || index == 18 || index == 19 || index == 20)
+        {
+            fftWork.fill (0.0f);
+            for (int i = 0; i < 2048; ++i)
+                fftWork[(size_t) i] = history.mono[(size_t) ((history.position + i) & 2047)] * fftWindow[(size_t) i];
+            visualFFT.performFrequencyOnlyForwardTransform (fftWork.data());
+            juce::Array<juce::var> bins;
+            const auto bin = [rate, upper] (int n) {
+                return juce::jlimit (1, 1023, (int) std::floor (20.0 * std::pow (upper / 20.0, n / 64.0) * 2048.0 / rate));
+            };
+            for (int i = 0; i < 64; ++i)
+            {
+                float magnitude = 0.0f;
+                for (int k = bin (i); k <= juce::jmax (bin (i), bin (i + 1)); ++k)
+                    magnitude = juce::jmax (magnitude, fftWork[(size_t) k]);
+                float db = 20.0f * std::log10 (juce::jmax (1.0e-7f, magnitude / 512.0f));
+                bins.add ((double) juce::jlimit (0.0f, 1.0f, (db + 90.0f) / 90.0f));
+            }
+            item->setProperty ("spectrum", juce::var (bins));
+        }
+        if (index == 3)
+        {
+            juce::Array<juce::var> stereoModule;
+            for (int i = 0; i < 128; ++i)
+            {
+                int pos = (history.position + i * 16) & 2047;
+                float mid = history.mono[(size_t) pos], right = history.right[(size_t) pos];
+                stereoModule.add ((double) (2.0f * mid - right));
+                stereoModule.add ((double) right);
+            }
+            item->setProperty ("stereo", juce::var (stereoModule));
+        }
+        moduleData->setProperty (juce::Identifier (ids[index]), juce::var (item.get()));
+    }
+    data->setProperty ("modules", juce::var (moduleData.get()));
+    data->setProperty ("stereo", juce::var (stereo));
+    data->setProperty ("wave", juce::var (wave));
+    data->setProperty ("spectrum", juce::var (spectrum));
     juce::var dataVar (data.get());
     evaluate ("if (window.DrenchBridge) window.DrenchBridge.setMeterData("
               + juce::JSON::toString (dataVar, false) + ");");
@@ -234,8 +462,13 @@ void AudyoRackEditor::pushHostTransport()
 void AudyoRackEditor::timerCallback()
 {
     if (! pageLoaded)
+    {
+        if (! nativeMode && isShowing() && ++loadingTicks >= 180)
+            setNativeMode (true);
         return;
+    }
 
+    if (nativeMode) return;
     pushMeterData();
     pushHostTransport();
 }

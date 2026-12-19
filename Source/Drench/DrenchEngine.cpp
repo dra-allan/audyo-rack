@@ -73,6 +73,8 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     toneModule.prepare (currentSampleRate, maximumBlock);
     movementModule.prepare (currentSampleRate, maximumBlock);
     spaceModule.prepare (currentSampleRate, maximumBlock);
+    delayModule.prepare (currentSampleRate, maximumBlock);
+    reverbModule.prepare (currentSampleRate, maximumBlock);
     widthModule.prepare (currentSampleRate, maximumBlock);
     underwaterModule.prepare (currentSampleRate, maximumBlock);
     outputModule.prepare (currentSampleRate, maximumBlock);
@@ -118,6 +120,8 @@ void DrenchEngine::reset()
     toneModule.reset();
     movementModule.reset();
     spaceModule.reset();
+    delayModule.reset();
+    reverbModule.reset();
     widthModule.reset();
     underwaterModule.reset();
     outputModule.reset();
@@ -193,7 +197,7 @@ void DrenchEngine::setOrder (const juce::StringArray& moduleIds)
             if (newOrder[(size_t) i] == index)
                 duplicate = true;
 
-        if (! duplicate && count < (int) newOrder.size())
+        if (! duplicate && count < 25 && count < (int) newOrder.size())
             newOrder[(size_t) count++] = index;
     }
 
@@ -216,6 +220,60 @@ juce::StringArray DrenchEngine::getOrder() const
     }
 
     return result;
+}
+
+int DrenchEngine::readModuleVisual (int index, float* left, float* right, int capacity) noexcept
+{
+    if (! juce::isPositiveAndBelow (index, visualModuleCount) || capacity <= 0) return 0;
+    auto& tap = visualTaps[index];
+    const auto r = tap.read.load (std::memory_order_relaxed);
+    const auto w = tap.write.load (std::memory_order_acquire);
+    const int count = (int) juce::jmin ((uint32_t) capacity, w - r);
+    for (int i = 0; i < count; ++i)
+    {
+        left[i] = tap.left[(r + (uint32_t) i) & 8191u];
+        right[i] = tap.right[(r + (uint32_t) i) & 8191u];
+    }
+    tap.read.store (r + (uint32_t) count, std::memory_order_release);
+    return count;
+}
+
+int DrenchEngine::readGateVisual (GateVisualBlock* destination, int capacity) noexcept
+{
+    auto r = gateVisualRead.load (std::memory_order_relaxed);
+    const auto w = gateVisualWrite.load (std::memory_order_acquire);
+    const int count = (int) juce::jmin ((uint32_t) juce::jmax (0, capacity), w - r);
+    for (int i = 0; i < count; ++i) destination[i] = gateVisualBlocks[(r + (uint32_t) i) & 8191u];
+    gateVisualRead.store (r + (uint32_t) count, std::memory_order_release);
+    return count;
+}
+
+void DrenchEngine::writeGateVisual (float input, float output, int samples) noexcept
+{
+    const auto w = gateVisualWrite.load (std::memory_order_relaxed);
+    const auto r = gateVisualRead.load (std::memory_order_acquire);
+    if (w - r >= 8192u) return;
+    gateVisualBlocks[w & 8191u] = { input, output, samples };
+    gateVisualWrite.store (w + 1, std::memory_order_release);
+}
+
+void DrenchEngine::writeModuleVisual (int index, const juce::AudioBuffer<float>& buffer) noexcept
+{
+    if (! visualEnabled.load (std::memory_order_relaxed) || ! hasVisualTap (index)
+        || buffer.getNumChannels() == 0) return;
+    auto& tap = visualTaps[index];
+    const auto w = tap.write.load (std::memory_order_relaxed);
+    const auto r = tap.read.load (std::memory_order_acquire);
+    const int count = juce::jmin (buffer.getNumSamples(), (int) (8192u - (w - r)));
+    const auto* left = buffer.getReadPointer (0);
+    const auto* right = buffer.getReadPointer (buffer.getNumChannels() > 1 ? 1 : 0);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto pos = (w + (uint32_t) i) & 8191u;
+        tap.left[pos] = left[i];
+        tap.right[pos] = right[i];
+    }
+    tap.write.store (w + (uint32_t) count, std::memory_order_release);
 }
 
 void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buffer,
@@ -378,7 +436,7 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                     focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.comp.target, compTargetDetector);
-                    compModule.process (focusMid, params.comp);
+                    compModule.process (focusMid, params.comp, currentSidechain);
                     if (targeted)
                         finishTarget (focusMid);
                     focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
@@ -387,7 +445,7 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                 {
                     if (targeted)
                         beginTarget (buffer, params.comp.target, compTargetDetector);
-                    compModule.process (buffer, params.comp);
+                    compModule.process (buffer, params.comp, currentSidechain);
                     if (targeted)
                         finishTarget (buffer);
                 }
@@ -405,7 +463,7 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                     focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.gate.target, gateTargetDetector);
-                    gateModule.process (focusMid, params.gate);
+                    gateModule.process (focusMid, params.gate, currentSidechain);
                     if (targeted)
                         finishTarget (focusMid);
                     focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
@@ -414,7 +472,7 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                 {
                     if (targeted)
                         beginTarget (buffer, params.gate.target, gateTargetDetector);
-                    gateModule.process (buffer, params.gate);
+                    gateModule.process (buffer, params.gate, currentSidechain);
                     if (targeted)
                         finishTarget (buffer);
                 }
@@ -459,7 +517,7 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                     focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.deEsser.target, deEsserTargetDetector);
-                    deEsserModule.process (focusMid, params.deEsser);
+                    deEsserModule.process (focusMid, params.deEsser, currentSidechain);
                     if (targeted)
                         finishTarget (focusMid);
                     focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
@@ -468,7 +526,7 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                 {
                     if (targeted)
                         beginTarget (buffer, params.deEsser.target, deEsserTargetDetector);
-                    deEsserModule.process (buffer, params.deEsser);
+                    deEsserModule.process (buffer, params.deEsser, currentSidechain);
                     if (targeted)
                         finishTarget (buffer);
                 }
@@ -494,6 +552,8 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
             if (params.voice.enabled)
                 voiceModule.process (buffer, params.voice);
             break;
+        case 22: if (params.delay.enabled) delayModule.process (buffer, params.delay, transport); break;
+        case 23: if (params.reverb.enabled) reverbModule.process (buffer, params.reverb); break;
         default: break;
     }
 }
@@ -509,6 +569,8 @@ void DrenchEngine::applyMagnitude (DrenchParamState& params, float amount) const
 
     params.tone.tilt = toward (params.tone.tilt, 0.0f, amount);
     params.movement.mix = toward (params.movement.mix, 0.0f, amount);
+    params.delay.mix = toward (params.delay.mix, 0.0f, amount);
+    params.reverb.mix = toward (params.reverb.mix, 0.0f, amount);
     params.space.mix = toward (params.space.mix, 0.0f, amount);
     params.width.width = toward (params.width.width, 100.0f, amount);
     params.underwater.depth = toward (params.underwater.depth, 0.0f, amount);
@@ -619,14 +681,15 @@ void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportSta
         auto chunkTransport = transport;
         chunkTransport.ppqPosition += (double) start * (chunkTransport.bpm / 60.0) / currentSampleRate;
 
+        juce::AudioBuffer<float> sidechainView;
         const juce::AudioBuffer<float>* scChunk = nullptr;
         if (sidechain != nullptr && sidechain->getNumSamples() >= start + length)
         {
-            scChunk = new juce::AudioBuffer<float> (const_cast<float* const*> (sidechain->getArrayOfReadPointers()),
-                                                    sidechain->getNumChannels(), start, length);
+            sidechainView.setDataToReferTo (const_cast<float* const*> (sidechain->getArrayOfReadPointers()),
+                                           sidechain->getNumChannels(), start, length);
+            scChunk = &sidechainView;
         }
         processChunk (chunk, chunkTransport, scChunk);
-        delete scChunk;
     }
 }
 
@@ -683,7 +746,18 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
             if (moduleIndex == 5 && params.output.enabled)
                 outputProcessed = true;
 
+            const bool gateView = moduleIndex == 14 && visualEnabled.load (std::memory_order_relaxed);
+            auto blockPeak = [&buffer]()
+            {
+                float peak = 0.0f;
+                for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
+                    peak = juce::jmax (peak, buffer.getMagnitude (ch, 0, buffer.getNumSamples()));
+                return peak;
+            };
+            const float gateInput = gateView ? blockPeak() : 0.0f;
             processModule (moduleIndex, buffer, params, transport);
+            if (gateView) writeGateVisual (gateInput, blockPeak(), buffer.getNumSamples());
+            writeModuleVisual (moduleIndex, buffer);
         }
     }
 

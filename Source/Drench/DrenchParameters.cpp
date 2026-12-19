@@ -143,7 +143,7 @@ std::vector<ParamSpec> buildParameters()
                  numberChoice (-1.0, "-1.0"), numberChoice (0.0, "OFF") }, 1);
     addChoice ("output.lufsMode", "LUFS Mode", "",
                { textChoice ("M", "M"), textChoice ("S", "S") }, 0);
-    addBool ("output.softClip", "SOFT CLIP", true);
+    addBool ("output.softClip", "SOFT CLIP", false);
     addFloat ("output.masterMix", "WET / DRY", "%", 0.0f, 100.0f, 100.0f, false, 0);
     addBool ("output.monoCheck", "MONO CHECK", false);
 
@@ -271,6 +271,32 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("voice.doubler", "DOUBLER", "%", 0.0f, 100.0f, 30.0f, false, 0);
     addFloat ("voice.space", "SPACE", "%", 0.0f, 100.0f, 25.0f, false, 0);
 
+    // Append new parameters to preserve the existing host parameter indices.
+    addFloat ("output.threshold", "THRESHOLD", "dB", -30.0f, 0.0f, -0.3f, false, 1);
+    addFloat ("output.release", "RELEASE", "ms", 1.0f, 1000.0f, 60.0f, true, 1);
+
+    addBool ("delay.enabled", "Delay Active", true);
+    addChoice ("delay.sync", "TIME", "", { textChoice ("1/8", "1/8"), textChoice ("1/8D", "1/8D"), textChoice ("1/4", "1/4"), textChoice ("1/4D", "1/4D"), textChoice ("1/2", "1/2") }, 2);
+    addFloat ("delay.feedback", "FEEDBACK", "%", 0, 90, 35, false, 0);
+    addFloat ("delay.mix", "MIX", "%", 0, 100, 25, false, 0);
+    addBool ("reverb.enabled", "Reverb Active", true);
+    addChoice ("reverb.type", "TYPE", "", { textChoice ("HALL", "HALL"), textChoice ("PLATE", "PLATE"), textChoice ("ROOM", "ROOM"), textChoice ("SHIMMER", "SHIMMER"), textChoice ("SPRING", "SPRING") }, 0);
+    addFloat ("reverb.decay", "DECAY", "s", 0.4f, 12, 2.4f, true, 1);
+    addFloat ("reverb.preDelay", "PRE DELAY", "ms", 0, 120, 24, false, 0);
+    addFloat ("reverb.damping", "DAMPING", "%", 0, 100, 35, false, 0);
+    addFloat ("reverb.mix", "MIX", "%", 0, 100, 25, false, 0);
+    addChoice ("autoPan.wave", "WAVEFORM", "", { textChoice ("BLEND", "BLEND"), textChoice ("SINE", "SINE"), textChoice ("TRI", "TRI"), textChoice ("SAW", "SAW"), textChoice ("SQUARE", "SQUARE") }, 0);
+    addBool ("comp.useSc", "External Sidechain", false);
+    // Append new parameters to preserve existing host parameter indices.
+    addBool ("pump.filterEnabled", "Pump Filter", false);
+    addFloat ("pump.cutoffLow", "FILTER LOW", "Hz", 20, 20000, 80, true, 0);
+    addFloat ("pump.cutoffHigh", "FILTER HIGH", "Hz", 20, 20000, 18000, true, 0);
+    addFloat ("pump.resonance", "RESONANCE", "Q", 0.5f, 5, 0.707f, false, 2);
+    addFloat ("pump.filterAmount", "FILTER MIX", "%", 0, 100, 65, false, 0);
+    addFloat ("pump.smooth", "SMOOTH", "ms", 0.5f, 20, 3, true, 1);
+    addFloat ("pump.phase", "PHASE", "deg", 0, 360, 0, false, 0);
+    addBool ("gate.useSc", "Gate External Sidechain", false);
+    addBool ("deEsser.useSc", "De-Esser External Sidechain", false);
     return p;
 }
 
@@ -282,7 +308,7 @@ const juce::StringArray& moduleIds()
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
         "input", "eq", "comp", "gate", "transient", "deEsser",
-        "rider", "spacer", "multiband", "resonance", "voice"
+        "rider", "spacer", "multiband", "resonance", "voice", "delay", "reverb"
     };
     return ids;
     return ids;

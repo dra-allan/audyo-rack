@@ -55,6 +55,20 @@ struct SpaceParams
     float focusHigh = 8000.0f;
 };
 
+struct DelayParams
+{
+    bool enabled = true;
+    int sync = 2;
+    float feedback = 35.0f, mix = 25.0f;
+};
+
+struct ReverbParams
+{
+    bool enabled = true;
+    int type = 0;
+    float decay = 2.4f, preDelay = 24.0f, mix = 25.0f, damping = 35.0f;
+};
+
 struct WidthParams
 {
     bool enabled = true;
@@ -79,8 +93,10 @@ struct OutputParams
     bool enabled = true;
     float trim = 0.0f;
     float ceiling = -0.3f;
+    float threshold = -0.3f;
+    float releaseMs = 60.0f;
     bool lufsMomentary = true;
-    bool softClip = true;
+    bool softClip = false;
     float masterMix = 100.0f;
     bool monoCheck = false;
 };
@@ -119,6 +135,9 @@ struct PumpParams
     float rateBeats = 1.0f;
     float shape = 55.0f;
     float mix = 100.0f;
+    bool filterEnabled = false;
+    float cutoffLow = 80.0f, cutoffHigh = 18000.0f, resonance = 0.707f;
+    float filterAmount = 65.0f, smoothMs = 3.0f, phaseDegrees = 0.0f;
 };
 
 struct LofiDriftParams
@@ -137,6 +156,7 @@ struct AutoPanParams
     float rateBeats = 2.0f;
     float phaseDegrees = 180.0f;
     float smooth = 45.0f;
+    int wave = 0;
 };
 
 struct DrenchParamState
@@ -146,6 +166,8 @@ struct DrenchParamState
     ToneParams tone;
     MovementParams movement;
     SpaceParams space;
+    DelayParams delay;
+    ReverbParams reverb;
     WidthParams width;
     UnderwaterParams underwater;
     OutputParams output;
@@ -227,6 +249,31 @@ private:
     double currentSampleRate = 48000.0;
     int currentVariant = -1;
     juce::SmoothedValue<float> wetMix;
+};
+
+class DelayModule
+{
+public:
+    void prepare (double sampleRate, int maximumBlockSize);
+    void reset();
+    void process (juce::AudioBuffer<float>&, const DelayParams&, const TransportState&);
+private:
+    std::array<dsp::DelayLine, 2> lines;
+    juce::SmoothedValue<float> delayTime, feedback, wet;
+    double rate = 48000.0;
+};
+
+class ReverbModule
+{
+public:
+    void prepare (double sampleRate, int maximumBlockSize);
+    void reset();
+    void process (juce::AudioBuffer<float>&, const ReverbParams&);
+private:
+    dsp::ReverbTank tank;
+    juce::AudioBuffer<float> scratch;
+    juce::SmoothedValue<float> wet;
+    int variant = -1;
 };
 
 //==============================================================================
@@ -324,6 +371,8 @@ private:
     double currentSampleRate = 48000.0;
     double freePhase = 0.0;
     juce::SmoothedValue<float> mix;
+    float smoothedGain = 1.0f, gainCoefficient = 0.0f;
+    std::array<float, 2> filterIc1 {}, filterIc2 {};
 };
 
 //==============================================================================
