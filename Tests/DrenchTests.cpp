@@ -118,6 +118,7 @@ void disableAll (drench::DrenchParamState& state)
     state.transient.enabled = false;
     state.deEsser.enabled = false;
     state.rider.enabled = false;
+    state.spacer.enabled = false;
 }
 
 drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, bool valid = true)
@@ -134,7 +135,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 162, "manifest has 162 parameters");
+    check ((int) specs.size() == 167, "manifest has 167 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -145,8 +146,8 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 162, "APVTS has 162 parameters");
-    check (drench::moduleIds().size() == 18, "manifest has 18 module ids");
+    check (processor.getParameters().size() == 167, "APVTS has 167 parameters");
+    check (drench::moduleIds().size() == 19, "manifest has 19 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
     check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
@@ -175,6 +176,11 @@ void testParameterManifest()
     checkClose ((double) processor.getParameterValueForUI ("rider.speed"), 300.0, 0.001, "rider.speed defaults to 300");
     checkClose ((double) processor.getParameterValueForUI ("rider.floor"), -50.0, 0.001, "rider.floor defaults to -50");
     check ((bool) processor.getParameterValueForUI ("rider.useSc") == false, "rider.useSc defaults to false");
+    check ((bool) processor.getParameterValueForUI ("spacer.enabled"), "spacer.enabled defaults to true");
+    checkClose ((double) processor.getParameterValueForUI ("spacer.amount"), 50.0, 0.001, "spacer.amount defaults to 50");
+    checkClose ((double) processor.getParameterValueForUI ("spacer.range"), 12.0, 0.001, "spacer.range defaults to 12");
+    checkClose ((double) processor.getParameterValueForUI ("spacer.attack"), 5.0, 0.001, "spacer.attack defaults to 5");
+    checkClose ((double) processor.getParameterValueForUI ("spacer.release"), 120.0, 0.001, "spacer.release defaults to 120");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");

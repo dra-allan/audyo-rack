@@ -273,6 +273,12 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.rider.floorDb = f ("rider.floor");
     s.rider.useSidechain = b ("rider.useSc");
 
+    s.spacer.enabled = b ("spacer.enabled");
+    s.spacer.amount = f ("spacer.amount");
+    s.spacer.rangeDb = f ("spacer.range");
+    s.spacer.attackMs = f ("spacer.attack");
+    s.spacer.releaseMs = f ("spacer.release");
+
     return s;
 }
 

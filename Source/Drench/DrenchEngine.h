@@ -81,6 +81,7 @@ private:
     TransientModule transientModule;
     DeEsserModule deEsserModule;
     RiderModule riderModule;
+    SpacerModule spacerModule;
 
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;

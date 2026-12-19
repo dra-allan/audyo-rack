@@ -107,4 +107,14 @@ struct RiderParams
     float floorDb = -50.0f;
     bool useSidechain = false;
 };
+
+
+struct SpacerParams
+{
+    bool enabled = true;
+    float amount = 50.0f;
+    float rangeDb = 12.0f;
+    float attackMs = 5.0f;
+    float releaseMs = 120.0f;
+};
 } // namespace drench

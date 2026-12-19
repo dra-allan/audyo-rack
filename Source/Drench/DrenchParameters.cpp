@@ -228,6 +228,13 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("rider.floor", "FLOOR", "dBFS", -80.0f, -20.0f, -50.0f, false, 0);
     addBool ("rider.useSc", "MUSIC SC", false);
 
+    // Spacer
+    addBool ("spacer.enabled", "Spacer Active", true);
+    addFloat ("spacer.amount", "AMOUNT", "%", 0.0f, 100.0f, 50.0f, false, 0);
+    addFloat ("spacer.range", "RANGE", "dB", 0.0f, 24.0f, 12.0f, false, 1);
+    addFloat ("spacer.attack", "ATTACK", "ms", 0.5f, 100.0f, 5.0f, true, 1);
+    addFloat ("spacer.release", "RELEASE", "ms", 10.0f, 1000.0f, 120.0f, true, 0);
+
     return p;
 }
 
@@ -239,8 +246,9 @@ const juce::StringArray& moduleIds()
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
         "input", "eq", "comp", "gate", "transient", "deEsser",
-        "rider"
+        "rider", "spacer"
     };
+    return ids;
     return ids;
 }
 

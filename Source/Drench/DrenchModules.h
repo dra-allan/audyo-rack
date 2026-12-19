@@ -9,6 +9,7 @@
 #include "Suite/DrenchInput.h"
 #include "Suite/DrenchDeEsser.h"
 #include "Suite/DrenchRider.h"
+#include "Suite/DrenchSpacer.h"
 
 namespace drench
 {
@@ -157,6 +158,7 @@ struct DrenchParamState
     TransientParams transient;
     DeEsserParams deEsser;
     RiderParams rider;
+    SpacerParams spacer;
 };
 
 struct TransportState

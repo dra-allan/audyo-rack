@@ -478,6 +478,10 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
             if (params.rider.enabled)
                 riderModule.process (buffer, params.rider, currentSidechain);
             break;
+        case 18:
+            if (params.spacer.enabled)
+                spacerModule.process (buffer, params.spacer, currentSidechain);
+            break;
         default: break;
     }
 }
