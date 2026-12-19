@@ -235,6 +235,27 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("spacer.attack", "ATTACK", "ms", 0.5f, 100.0f, 5.0f, true, 1);
     addFloat ("spacer.release", "RELEASE", "ms", 10.0f, 1000.0f, 120.0f, true, 0);
 
+    // Multiband
+    addBool ("multiband.enabled", "Multiband Active", true);
+    addFloat ("multiband.x1", "XOVER 1", "Hz", 40.0f, 500.0f, 120.0f, true, 0);
+    addFloat ("multiband.x2", "XOVER 2", "Hz", 300.0f, 4000.0f, 1000.0f, true, 0);
+    addFloat ("multiband.x3", "XOVER 3", "Hz", 2000.0f, 14000.0f, 5000.0f, true, 0);
+    addFloat ("multiband.th1", "LOW THRESH", "dB", -60.0f, 0.0f, -20.0f, false, 1);
+    addFloat ("multiband.ra1", "LOW RATIO", ":1", 1.0f, 20.0f, 2.0f, true, 1);
+    addFloat ("multiband.g1", "LOW GAIN", "dB", -12.0f, 12.0f, 0.0f, false, 1);
+    addFloat ("multiband.th2", "LO-MID THRESH", "dB", -60.0f, 0.0f, -20.0f, false, 1);
+    addFloat ("multiband.ra2", "LO-MID RATIO", ":1", 1.0f, 20.0f, 2.0f, true, 1);
+    addFloat ("multiband.g2", "LO-MID GAIN", "dB", -12.0f, 12.0f, 0.0f, false, 1);
+    addFloat ("multiband.th3", "HI-MID THRESH", "dB", -60.0f, 0.0f, -20.0f, false, 1);
+    addFloat ("multiband.ra3", "HI-MID RATIO", ":1", 1.0f, 20.0f, 2.0f, true, 1);
+    addFloat ("multiband.g3", "HI-MID GAIN", "dB", -12.0f, 12.0f, 0.0f, false, 1);
+    addFloat ("multiband.th4", "HIGH THRESH", "dB", -60.0f, 0.0f, -20.0f, false, 1);
+    addFloat ("multiband.ra4", "HIGH RATIO", ":1", 1.0f, 20.0f, 2.0f, true, 1);
+    addFloat ("multiband.g4", "HIGH GAIN", "dB", -12.0f, 12.0f, 0.0f, false, 1);
+    addFloat ("multiband.attack", "ATTACK", "ms", 0.1f, 100.0f, 10.0f, true, 1);
+    addFloat ("multiband.release", "RELEASE", "ms", 10.0f, 2000.0f, 150.0f, true, 0);
+    addFloat ("multiband.mix", "MIX", "%", 0.0f, 100.0f, 100.0f, false, 0);
+
     return p;
 }
 
@@ -246,8 +267,9 @@ const juce::StringArray& moduleIds()
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
         "input", "eq", "comp", "gate", "transient", "deEsser",
-        "rider", "spacer"
+        "rider", "spacer", "multiband"
     };
+    return ids;
     return ids;
     return ids;
 }

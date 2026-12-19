@@ -117,4 +117,15 @@ struct SpacerParams
     float attackMs = 5.0f;
     float releaseMs = 120.0f;
 };
+
+
+struct MultibandParams
+{
+    bool enabled = true;
+    float x1 = 120.0f, x2 = 1000.0f, x3 = 5000.0f;
+    std::array<float, 4> threshDb { -20.0f, -20.0f, -20.0f, -20.0f };
+    std::array<float, 4> ratio { 2.0f, 2.0f, 2.0f, 2.0f };
+    std::array<float, 4> gainDb { 0.0f, 0.0f, 0.0f, 0.0f };
+    float attackMs = 10.0f, releaseMs = 150.0f, mixPct = 100.0f;
+};
 } // namespace drench

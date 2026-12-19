@@ -482,6 +482,10 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
             if (params.spacer.enabled)
                 spacerModule.process (buffer, params.spacer, currentSidechain);
             break;
+        case 19:
+            if (params.multiband.enabled)
+                multibandModule.process (buffer, params.multiband);
+            break;
         default: break;
     }
 }

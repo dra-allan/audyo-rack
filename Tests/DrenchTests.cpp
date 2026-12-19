@@ -119,6 +119,7 @@ void disableAll (drench::DrenchParamState& state)
     state.deEsser.enabled = false;
     state.rider.enabled = false;
     state.spacer.enabled = false;
+    state.multiband.enabled = false;
 }
 
 drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, bool valid = true)
@@ -135,7 +136,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 167, "manifest has 167 parameters");
+    check ((int) specs.size() == 186, "manifest has 186 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -146,8 +147,8 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 167, "APVTS has 167 parameters");
-    check (drench::moduleIds().size() == 19, "manifest has 19 module ids");
+    check (processor.getParameters().size() == 186, "APVTS has 186 parameters");
+    check (drench::moduleIds().size() == 20, "manifest has 20 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
     check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
@@ -181,6 +182,11 @@ void testParameterManifest()
     checkClose ((double) processor.getParameterValueForUI ("spacer.range"), 12.0, 0.001, "spacer.range defaults to 12");
     checkClose ((double) processor.getParameterValueForUI ("spacer.attack"), 5.0, 0.001, "spacer.attack defaults to 5");
     checkClose ((double) processor.getParameterValueForUI ("spacer.release"), 120.0, 0.001, "spacer.release defaults to 120");
+    check ((bool) processor.getParameterValueForUI ("multiband.enabled"), "multiband.enabled defaults to true");
+    checkClose ((double) processor.getParameterValueForUI ("multiband.x1"), 120.0, 0.001, "multiband.x1 defaults to 120");
+    checkClose ((double) processor.getParameterValueForUI ("multiband.th1"), -20.0, 0.001, "multiband.th1 defaults to -20");
+    checkClose ((double) processor.getParameterValueForUI ("multiband.ra1"), 2.0, 0.001, "multiband.ra1 defaults to 2");
+    checkClose ((double) processor.getParameterValueForUI ("multiband.g1"), 0.0, 0.001, "multiband.g1 defaults to 0");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");

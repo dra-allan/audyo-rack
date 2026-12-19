@@ -10,6 +10,7 @@
 #include "Suite/DrenchDeEsser.h"
 #include "Suite/DrenchRider.h"
 #include "Suite/DrenchSpacer.h"
+#include "Suite/DrenchMultiband.h"
 
 namespace drench
 {
@@ -159,6 +160,7 @@ struct DrenchParamState
     DeEsserParams deEsser;
     RiderParams rider;
     SpacerParams spacer;
+    MultibandParams multiband;
 };
 
 struct TransportState

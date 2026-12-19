@@ -279,6 +279,26 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.spacer.attackMs = f ("spacer.attack");
     s.spacer.releaseMs = f ("spacer.release");
 
+    s.multiband.enabled = b ("multiband.enabled");
+    s.multiband.x1 = f ("multiband.x1");
+    s.multiband.x2 = f ("multiband.x2");
+    s.multiband.x3 = f ("multiband.x3");
+    s.multiband.threshDb[0] = f ("multiband.th1");
+    s.multiband.ratio[0] = f ("multiband.ra1");
+    s.multiband.gainDb[0] = f ("multiband.g1");
+    s.multiband.threshDb[1] = f ("multiband.th2");
+    s.multiband.ratio[1] = f ("multiband.ra2");
+    s.multiband.gainDb[1] = f ("multiband.g2");
+    s.multiband.threshDb[2] = f ("multiband.th3");
+    s.multiband.ratio[2] = f ("multiband.ra3");
+    s.multiband.gainDb[2] = f ("multiband.g3");
+    s.multiband.threshDb[3] = f ("multiband.th4");
+    s.multiband.ratio[3] = f ("multiband.ra4");
+    s.multiband.gainDb[3] = f ("multiband.g4");
+    s.multiband.attackMs = f ("multiband.attack");
+    s.multiband.releaseMs = f ("multiband.release");
+    s.multiband.mixPct = f ("multiband.mix");
+
     return s;
 }
 

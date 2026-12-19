@@ -82,6 +82,7 @@ private:
     DeEsserModule deEsserModule;
     RiderModule riderModule;
     SpacerModule spacerModule;
+    MultibandModule multibandModule;
 
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;
