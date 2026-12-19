@@ -80,6 +80,7 @@ private:
     GateModule gateModule;
     TransientModule transientModule;
     DeEsserModule deEsserModule;
+    RiderModule riderModule;
 
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;

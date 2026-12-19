@@ -266,6 +266,13 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.deEsser.focusLow = f ("deEsser.focusLow");
     s.deEsser.focusHigh = f ("deEsser.focusHigh");
 
+    s.rider.enabled = b ("rider.enabled");
+    s.rider.targetDb = f ("rider.target");
+    s.rider.rangeDb = f ("rider.range");
+    s.rider.speedMs = f ("rider.speed");
+    s.rider.floorDb = f ("rider.floor");
+    s.rider.useSidechain = b ("rider.useSc");
+
     return s;
 }
 

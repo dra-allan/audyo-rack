@@ -117,6 +117,7 @@ void disableAll (drench::DrenchParamState& state)
     state.gate.enabled = false;
     state.transient.enabled = false;
     state.deEsser.enabled = false;
+    state.rider.enabled = false;
 }
 
 drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, bool valid = true)
@@ -133,7 +134,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 156, "manifest has 156 parameters");
+    check ((int) specs.size() == 162, "manifest has 162 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -144,8 +145,8 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 156, "APVTS has 156 parameters");
-    check (drench::moduleIds().size() == 17, "manifest has 17 module ids");
+    check (processor.getParameters().size() == 162, "APVTS has 162 parameters");
+    check (drench::moduleIds().size() == 18, "manifest has 18 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
     check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
@@ -168,6 +169,12 @@ void testParameterManifest()
     checkClose ((double) processor.getParameterValueForUI ("gate.target"), 0.0, 0.001, "gate.target defaults to 0");
     checkClose ((double) processor.getParameterValueForUI ("transient.target"), 0.0, 0.001, "transient.target defaults to 0");
     checkClose ((double) processor.getParameterValueForUI ("deEsser.target"), 0.0, 0.001, "deEsser.target defaults to 0");
+    check ((bool) processor.getParameterValueForUI ("rider.enabled"), "rider.enabled defaults to true");
+    checkClose ((double) processor.getParameterValueForUI ("rider.target"), -18.0, 0.001, "rider.target defaults to -18");
+    checkClose ((double) processor.getParameterValueForUI ("rider.range"), 6.0, 0.001, "rider.range defaults to 6");
+    checkClose ((double) processor.getParameterValueForUI ("rider.speed"), 300.0, 0.001, "rider.speed defaults to 300");
+    checkClose ((double) processor.getParameterValueForUI ("rider.floor"), -50.0, 0.001, "rider.floor defaults to -50");
+    check ((bool) processor.getParameterValueForUI ("rider.useSc") == false, "rider.useSc defaults to false");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");
@@ -282,6 +289,7 @@ void testParameterManifest()
     checkClose (mappedState.transient.sustain, -30.0, 0.001, "transient.sustain maps to engine state");
     checkClose (mappedState.deEsser.freqHz, 5000.0, 0.001, "deEsser.freq maps to engine state");
     checkClose (mappedState.deEsser.ratio, 6.0, 0.001, "deEsser.ratio maps to engine state");
+    // Rider parameters are not set in this test
     checkClose (mappedState.magnitude, 35.0, 0.001, "master.magnitude maps to engine state");
     checkClose (mappedState.tapeDrive.target, -50.0, 0.001, "tapeDrive.target maps to engine state");
     checkClose (mappedState.glueComp.target, 100.0, 0.001, "glueComp.target maps to engine state");
@@ -1001,7 +1009,9 @@ void testMagnitudeAndTarget()
           { s.transient.enabled = true; s.transient.attack = 50.0f; s.transient.sustain = -30.0f; } },
         { "deEsser", [] (drench::DrenchParamState& s)
           { s.deEsser.enabled = true; s.deEsser.thresholdDb = -30.0f; s.deEsser.freqHz = 6000.0f;
-            s.deEsser.ratio = 8.0f; s.deEsser.attackMs = 1.0f; s.deEsser.releaseMs = 20.0f; s.deEsser.mixPct = 100.0f; } }
+            s.deEsser.ratio = 8.0f; s.deEsser.attackMs = 1.0f; s.deEsser.releaseMs = 20.0f; s.deEsser.mixPct = 100.0f; } },
+        { "rider", [] (drench::DrenchParamState& s)
+          { s.rider.enabled = true; s.rider.targetDb = -18.0f; s.rider.rangeDb = 12.0f; s.rider.speedMs = 10.0f; } }
     };
 
     const auto setNeutral = [] (drench::DrenchParamState& s)
@@ -1036,6 +1046,10 @@ void testMagnitudeAndTarget()
         s.deEsser.thresholdDb = 0.0f;
         s.deEsser.ratio = 1.0f;
         s.deEsser.mixPct = 0.0f;
+        s.rider.targetDb = -18.0f;
+        s.rider.rangeDb = 0.0f;
+        s.rider.speedMs = 300.0f;
+        s.rider.floorDb = -50.0f;
     };
 
     constexpr int noiseSamples = 30000;

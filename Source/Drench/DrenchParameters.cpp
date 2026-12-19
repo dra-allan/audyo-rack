@@ -220,6 +220,14 @@ std::vector<ParamSpec> buildParameters()
     addFocus ("tapeDrive");
     addFocus ("glueComp");
 
+    // Rider
+    addBool ("rider.enabled", "Rider Active", true);
+    addFloat ("rider.target", "TARGET", "dB", -40.0f, 0.0f, -18.0f, false, 1);
+    addFloat ("rider.range", "RANGE", "dB", 0.0f, 12.0f, 6.0f, false, 1);
+    addFloat ("rider.speed", "SPEED", "ms", 10.0f, 2000.0f, 300.0f, true, 0);
+    addFloat ("rider.floor", "FLOOR", "dBFS", -80.0f, -20.0f, -50.0f, false, 0);
+    addBool ("rider.useSc", "MUSIC SC", false);
+
     return p;
 }
 
@@ -230,7 +238,8 @@ const juce::StringArray& moduleIds()
     static const juce::StringArray ids {
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
-        "input", "eq", "comp", "gate", "transient", "deEsser"
+        "input", "eq", "comp", "gate", "transient", "deEsser",
+        "rider"
     };
     return ids;
 }

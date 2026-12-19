@@ -474,6 +474,10 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
                 }
             }
             break;
+        case 17:
+            if (params.rider.enabled)
+                riderModule.process (buffer, params.rider, currentSidechain);
+            break;
         default: break;
     }
 }
@@ -517,6 +521,7 @@ void DrenchEngine::applyMagnitude (DrenchParamState& params, float amount) const
     params.deEsser.thresholdDb = toward (params.deEsser.thresholdDb, 0.0f, amount);
     params.deEsser.ratio = toward (params.deEsser.ratio, 1.0f, amount);
     params.deEsser.mixPct = toward (params.deEsser.mixPct, 0.0f, amount);
+    params.rider.rangeDb = toward (params.rider.rangeDb, 0.0f, amount);
 }
 
 void DrenchEngine::beginTarget (juce::AudioBuffer<float>& buffer, float target, TargetDetector& detector)

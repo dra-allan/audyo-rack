@@ -96,6 +96,15 @@ struct Biquad
         a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cosW) / a0;
         a2 = ((A + 1.0) + (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
     }
+
+    void setBandPass (double sampleRate, double frequency, double q) noexcept
+    {
+        const auto w0 = 2.0 * juce::MathConstants<double>::pi * juce::jlimit (10.0, sampleRate * 0.49, frequency) / sampleRate;
+        const auto alpha = std::sin (w0) / (2.0 * juce::jmax (0.05, q));
+        const auto a0 = 1.0 + alpha;
+        b0 = alpha / a0; b1 = 0.0; b2 = -alpha / a0;
+        a1 = (-2.0 * std::cos (w0)) / a0; a2 = (1.0 - alpha) / a0;
+    }
 };
 
 /** Power-of-two delay line with linear interpolated reads. */

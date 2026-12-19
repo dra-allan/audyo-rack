@@ -78,7 +78,8 @@ static std::string xmlEscape (const std::string& text)
 static const char* kModuleIds[] = {
     "tone", "movement", "space", "width", "underwater", "output",
     "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
-    "input", "eq", "comp", "gate", "transient", "deEsser"
+    "input", "eq", "comp", "gate", "transient", "deEsser",
+    "rider"
 };
 
 static std::string stateXml (std::map<std::string, std::string> overrides)

@@ -96,4 +96,15 @@ struct DeEsserParams
     float focusHigh = 8000.0f;
 };
 
+
+
+struct RiderParams
+{
+    bool enabled = true;
+    float targetDb = -18.0f;
+    float rangeDb = 6.0f;
+    float speedMs = 300.0f;
+    float floorDb = -50.0f;
+    bool useSidechain = false;
+};
 } // namespace drench
