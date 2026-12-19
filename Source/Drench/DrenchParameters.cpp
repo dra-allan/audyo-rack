@@ -31,7 +31,7 @@ bool rawValuesEqual (const juce::var& a, const juce::var& b)
 std::vector<ParamSpec> buildParameters()
 {
     std::vector<ParamSpec> p;
-    p.reserve (119);
+    p.reserve (123);
 
     auto addFloat = [&p] (const char* id, const char* label, const char* unit,
                           float minV, float maxV, float defV, bool log, int decimals)
@@ -187,6 +187,12 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("autoPan.smooth", "SMOOTH", "%", 0.0f, 100.0f, 45.0f, false, 0);
 
 #include "Suite/DrenchParameters.suite.inc"
+
+    // GLOBAL CREATIVE CONTROLS
+    addFloat ("master.magnitude", "MAGNITUDE", "%", 0.0f, 100.0f, 100.0f, false, 0);
+    addFloat ("tapeDrive.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("glueComp.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("space.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
 
     return p;
 }

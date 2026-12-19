@@ -355,7 +355,7 @@ int main (int argc, char** argv)
     }
     {
         Instance inst (factory, stateXml ({
-            { "glueComp.enabled", "1.0" }, { "glueComp.threshold", "-30" },
+            { "glueComp.enabled", "1.0" }, { "glueComp.thresh", "-30" },
             { "glueComp.ratio", "2" }, { "glueComp.attack", "1" }, { "glueComp.release", "20" },
             { "glueComp.makeup", "0" }
         }));
@@ -366,6 +366,60 @@ int main (int argc, char** argv)
         const double outRms = rms (outL, 16000, 24000);
         std::printf ("  glue: inRms=%.4f outRms=%.4f\n", inRms, outRms);
         check (ok && outRms < inRms * 0.5, "VST3 GLUE COMP state restores and compresses");
+    }
+    {
+        auto in = sine (4096, 440.0, 0.4f);
+        const auto runTape = [&] (const char* magnitude, const char* drive)
+        {
+            Instance inst (factory, stateXml ({
+                { "tapeDrive.enabled", "1.0" }, { "tapeDrive.drive", drive },
+                { "tapeDrive.tone", "50" }, { "tapeDrive.speed", "1" }, { "tapeDrive.trim", "0" },
+                { "master.magnitude", magnitude }
+            }));
+            std::vector<float> outL, outR;
+            bool ok = inst.ok && inst.process (in, in, outL, outR);
+            return std::pair<bool, std::vector<float>> { ok, outL };
+        };
+        auto [ok0, scaled] = runTape ("0", "100");
+        auto [ok1, neutral] = runTape ("100", "0");
+        auto [ok2, driven] = runTape ("100", "100");
+        double diffNeutral = 0.0, diffDriven = 0.0;
+        for (size_t i = 0; i < neutral.size(); ++i)
+        {
+            diffNeutral = std::max (diffNeutral, std::abs ((double) scaled[i] - neutral[i]));
+            diffDriven = std::max (diffDriven, std::abs ((double) neutral[i] - driven[i]));
+        }
+        std::printf ("  magnitude: diffNeutral=%.8f diffDriven=%.8f\n", diffNeutral, diffDriven);
+        check (ok0 && ok1 && ok2 && diffNeutral < 1.0e-7 && diffDriven > 0.01,
+               "VST3 MAGNITUDE restores and scales Tape Drive toward neutral");
+    }
+    {
+        std::vector<float> in (12288, 0.0f);
+        for (int i = 0; i < 2048; ++i)
+            in[(size_t) i] = 0.6f * (float) std::sin (2.0 * 3.14159265358979 * 440.0 * i / 48000.0);
+        for (int i = 2048; i < 12288; ++i)
+            in[(size_t) i] = 0.14f * (float) std::sin (2.0 * 3.14159265358979 * 440.0 * i / 48000.0);
+        const auto runGlueTarget = [&] (const char* target)
+        {
+            Instance inst (factory, stateXml ({
+                { "glueComp.enabled", "1.0" }, { "glueComp.thresh", "-30" },
+                { "glueComp.ratio", "2" }, { "glueComp.attack", "1" }, { "glueComp.release", "20" },
+                { "glueComp.makeup", "0" }, { "glueComp.target", target }
+            }));
+            std::vector<float> outL, outR;
+            bool ok = inst.ok && inst.process (in, in, outL, outR);
+            return std::pair<bool, std::vector<float>> { ok, outL };
+        };
+        auto [okT, transientOnly] = runGlueTarget ("100");
+        auto [okS, sustainOnly] = runGlueTarget ("-100");
+        auto [okN, neutral] = runGlueTarget ("0");
+        const double tEarly = rms (transientOnly, 400, 1900), sEarly = rms (sustainOnly, 400, 1900);
+        const double tTail = rms (transientOnly, 6000, 12000), sTail = rms (sustainOnly, 6000, 12000);
+        std::printf ("  target: early +100=%.4f -100=%.4f tail +100=%.4f -100=%.4f\n",
+                     tEarly, sEarly, tTail, sTail);
+        check (okT && okS && okN && tEarly < sEarly * 0.8 && sTail < tTail * 0.8
+               && sEarly > 0.1 && tTail > 0.05,
+               "VST3 TARGET restores and routes transient vs sustain through Glue Comp");
     }
     factory->release();
     dlclose (handle);

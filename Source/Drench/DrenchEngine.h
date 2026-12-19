@@ -35,9 +35,24 @@ public:
     int getLatencySamples() const noexcept { return latencySamples; }
 
 private:
+    struct TargetDetector
+    {
+        void prepare (double sampleRate);
+        void reset();
+        float nextWeight (float left, float right) noexcept;
+
+        double currentSampleRate = 48000.0;
+        float fastAttack = 0.9f, fastRelease = 0.99f;
+        float slowAttack = 0.99f, slowRelease = 0.999f;
+        float fastEnv = 0.0f, slowEnv = 0.0f;
+    };
+
     void processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport);
     void applyDelay (std::array<dsp::DelayLine, 2>& lines, juce::AudioBuffer<float>& buffer,
                      int channels, int samples);
+    void applyMagnitude (DrenchParamState& params, float magnitude) const;
+    void beginTarget (juce::AudioBuffer<float>& buffer, float target, TargetDetector& detector);
+    void finishTarget (juce::AudioBuffer<float>& buffer);
     void processModule (int moduleIndex, juce::AudioBuffer<float>& buffer,
                         const DrenchParamState& params, const TransportState& transport);
 
@@ -72,6 +87,13 @@ private:
     std::array<dsp::DelayLine, 2> endpointLatency;
     int latencySamples = 72;
     juce::SmoothedValue<float> bypassMix;
+    juce::SmoothedValue<float> magnitude;
+    bool magnitudePrimed = false;
+    TargetDetector spaceTargetDetector;
+    TargetDetector tapeDriveTargetDetector;
+    TargetDetector glueCompTargetDetector;
+    juce::AudioBuffer<float> targetWeight;
+    juce::AudioBuffer<float> targetRemainder;
     dsp::LoudnessMeter loudness;
     std::atomic<float> peakDbL { -60.0f };
     std::atomic<float> peakDbR { -60.0f };

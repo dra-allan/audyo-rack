@@ -4,6 +4,47 @@
 namespace drench
 {
 
+namespace
+{
+float toward (float value, float neutral, float amount) noexcept
+{
+    return neutral + (value - neutral) * amount;
+}
+} // namespace
+
+void DrenchEngine::TargetDetector::prepare (double sampleRate)
+{
+    currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+    const auto coefficient = [this] (double seconds)
+    {
+        return (float) std::exp (-1.0 / (seconds * currentSampleRate));
+    };
+
+    fastAttack = coefficient (0.001);
+    fastRelease = coefficient (0.030);
+    slowAttack = coefficient (0.025);
+    slowRelease = coefficient (0.120);
+    reset();
+}
+
+void DrenchEngine::TargetDetector::reset()
+{
+    fastEnv = 0.0f;
+    slowEnv = 0.0f;
+}
+
+float DrenchEngine::TargetDetector::nextWeight (float left, float right) noexcept
+{
+    const auto level = juce::jmax (std::abs (left), std::abs (right));
+    fastEnv = level + (level > fastEnv ? fastAttack : fastRelease) * (fastEnv - level);
+    slowEnv = level + (level > slowEnv ? slowAttack : slowRelease) * (slowEnv - level);
+
+    if (slowEnv <= 1.0e-5f)
+        return 0.0f;
+
+    return juce::jlimit (0.0f, 1.0f, (fastEnv - slowEnv) / slowEnv);
+}
+
 DrenchEngine::DrenchEngine()
 {
     dryBuffer.setSize (2, 512, false, true, true);
@@ -20,6 +61,8 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     maximumBlock = juce::jmax (1, maximumBlockSize);
     dryBuffer.setSize (2, maximumBlock, false, true, true);
+    targetWeight.setSize (1, maximumBlock, false, true, true);
+    targetRemainder.setSize (2, maximumBlock, false, true, true);
     latencySamples = juce::jmax (1, (int) (currentSampleRate * 0.0015));
     for (auto& line : dryLatency)
         line.prepare (latencySamples + 8);
@@ -47,6 +90,12 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
 
     bypassMix.reset (currentSampleRate, 0.01);
     bypassMix.setCurrentAndTargetValue (0.0f);
+    magnitude.reset (currentSampleRate, 0.02);
+    magnitude.setCurrentAndTargetValue (1.0f);
+    magnitudePrimed = false;
+    spaceTargetDetector.prepare (currentSampleRate);
+    tapeDriveTargetDetector.prepare (currentSampleRate);
+    glueCompTargetDetector.prepare (currentSampleRate);
 
     loudness.prepare (currentSampleRate, maximumBlock);
     isPrepared = true;
@@ -77,6 +126,11 @@ void DrenchEngine::reset()
         line.reset();
     loudness.reset();
     bypassMix.setCurrentAndTargetValue (0.0f);
+    magnitude.setCurrentAndTargetValue (1.0f);
+    magnitudePrimed = false;
+    spaceTargetDetector.reset();
+    tapeDriveTargetDetector.reset();
+    glueCompTargetDetector.reset();
     peakDbL.store (-60.0f);
     peakDbR.store (-60.0f);
     gainReductionDb.store (0.0f);
@@ -149,12 +203,48 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
     {
         case 0: if (params.tone.enabled) toneModule.process (buffer, params.tone); break;
         case 1: if (params.movement.enabled) movementModule.process (buffer, params.movement); break;
-        case 2: if (params.space.enabled) spaceModule.process (buffer, params.space, transport); break;
+        case 2:
+            if (params.space.enabled)
+            {
+                const auto targeted = params.space.target != 0.0f;
+                if (targeted)
+                    beginTarget (buffer, params.space.target, spaceTargetDetector);
+
+                spaceModule.process (buffer, params.space, transport);
+
+                if (targeted)
+                    finishTarget (buffer);
+            }
+            break;
         case 3: if (params.width.enabled) widthModule.process (buffer, params.width); break;
         case 4: if (params.underwater.enabled) underwaterModule.process (buffer, params.underwater, transport); break;
         case 5: if (params.output.enabled) outputModule.process (buffer, dryBuffer, params.output); break;
-        case 6: if (params.tapeDrive.enabled) tapeDriveModule.process (buffer, params.tapeDrive); break;
-        case 7: if (params.glueComp.enabled) glueCompModule.process (buffer, params.glueComp); break;
+        case 6:
+            if (params.tapeDrive.enabled)
+            {
+                const auto targeted = params.tapeDrive.target != 0.0f;
+                if (targeted)
+                    beginTarget (buffer, params.tapeDrive.target, tapeDriveTargetDetector);
+
+                tapeDriveModule.process (buffer, params.tapeDrive);
+
+                if (targeted)
+                    finishTarget (buffer);
+            }
+            break;
+        case 7:
+            if (params.glueComp.enabled)
+            {
+                const auto targeted = params.glueComp.target != 0.0f;
+                if (targeted)
+                    beginTarget (buffer, params.glueComp.target, glueCompTargetDetector);
+
+                glueCompModule.process (buffer, params.glueComp);
+
+                if (targeted)
+                    finishTarget (buffer);
+            }
+            break;
         case 8: if (params.pump.enabled) pumpModule.process (buffer, params.pump, transport); break;
         case 9: if (params.lofiDrift.enabled) lofiDriftModule.process (buffer, params.lofiDrift); break;
         case 10: if (params.autoPan.enabled) autoPanModule.process (buffer, params.autoPan, transport); break;
@@ -165,6 +255,81 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
         case 15: if (params.transient.enabled) transientModule.process (buffer, params.transient); break;
         case 16: if (params.deEsser.enabled) deEsserModule.process (buffer, params.deEsser); break;
         default: break;
+    }
+}
+
+void DrenchEngine::applyMagnitude (DrenchParamState& params, float amount) const
+{
+    amount = juce::jlimit (0.0f, 1.0f, amount);
+    if (amount >= 1.0f)
+        return;
+
+    params.tone.tilt = toward (params.tone.tilt, 0.0f, amount);
+    params.movement.mix = toward (params.movement.mix, 0.0f, amount);
+    params.space.mix = toward (params.space.mix, 0.0f, amount);
+    params.width.width = toward (params.width.width, 100.0f, amount);
+    params.underwater.depth = toward (params.underwater.depth, 0.0f, amount);
+    params.tapeDrive.drive = toward (params.tapeDrive.drive, 0.0f, amount);
+    params.glueComp.threshold = toward (params.glueComp.threshold, 0.0f, amount);
+    params.glueComp.makeup = toward (params.glueComp.makeup, 0.0f, amount);
+    params.pump.depth = toward (params.pump.depth, 0.0f, amount);
+    params.lofiDrift.wobble = toward (params.lofiDrift.wobble, 0.0f, amount);
+    params.lofiDrift.noise = toward (params.lofiDrift.noise, 0.0f, amount);
+    params.lofiDrift.bitCrush = toward (params.lofiDrift.bitCrush, 16.0f, amount);
+    params.autoPan.depth = toward (params.autoPan.depth, 0.0f, amount);
+}
+
+void DrenchEngine::beginTarget (juce::AudioBuffer<float>& buffer, float target, TargetDetector& detector)
+{
+    const int numChannels = juce::jmin (2, buffer.getNumChannels());
+    const int numSamples = juce::jmin (buffer.getNumSamples(), targetWeight.getNumSamples());
+    if (numChannels == 0 || numSamples <= 0)
+        return;
+
+    const auto bipolar = juce::jlimit (-1.0f, 1.0f, target * 0.01f);
+    auto* weight = targetWeight.getWritePointer (0);
+    float* left = buffer.getWritePointer (0);
+    float* right = numChannels > 1 ? buffer.getWritePointer (1) : nullptr;
+    auto* remL = targetRemainder.getWritePointer (0);
+    auto* remR = targetRemainder.getWritePointer (1);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto inL = left[i];
+        const auto inR = right != nullptr ? right[i] : 0.0f;
+        const auto tw = detector.nextWeight (inL, inR);
+        const auto w = bipolar >= 0.0f ? 1.0f - bipolar * (1.0f - tw)
+                                      : 1.0f - (-bipolar) * tw;
+        weight[i] = juce::jlimit (0.0f, 1.0f, w);
+        remL[i] = inL * (1.0f - weight[i]);
+        left[i] = inL * weight[i];
+
+        if (right != nullptr)
+        {
+            remR[i] = inR * (1.0f - weight[i]);
+            right[i] = inR * weight[i];
+        }
+    }
+}
+
+void DrenchEngine::finishTarget (juce::AudioBuffer<float>& buffer)
+{
+    const int numChannels = juce::jmin (2, buffer.getNumChannels());
+    const int numSamples = juce::jmin (buffer.getNumSamples(), targetRemainder.getNumSamples());
+    if (numChannels == 0 || numSamples <= 0)
+        return;
+
+    auto* left = buffer.getWritePointer (0);
+    const auto* remL = targetRemainder.getReadPointer (0);
+    for (int i = 0; i < numSamples; ++i)
+        left[i] += remL[i];
+
+    if (numChannels > 1)
+    {
+        auto* right = buffer.getWritePointer (1);
+        const auto* remR = targetRemainder.getReadPointer (1);
+        for (int i = 0; i < numSamples; ++i)
+            right[i] += remR[i];
     }
 }
 
@@ -205,6 +370,24 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
         const juce::SpinLock::ScopedLockType lock (parameterLock);
         params = currentParameters;
     }
+
+    const auto targetMagnitude = juce::jlimit (0.0f, 1.0f, params.magnitude * 0.01f);
+    float magnitudeValue = targetMagnitude;
+
+    if (! magnitudePrimed)
+    {
+        magnitude.setCurrentAndTargetValue (targetMagnitude);
+        magnitudePrimed = true;
+    }
+    else
+    {
+        magnitude.setTargetValue (targetMagnitude);
+        magnitudeValue = magnitude.getNextValue();
+        if (numSamples > 1)
+            magnitude.skip (numSamples - 1);
+    }
+
+    applyMagnitude (params, magnitudeValue);
 
     int orderLength = 0;
     {

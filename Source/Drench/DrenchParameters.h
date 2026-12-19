@@ -35,7 +35,7 @@ struct ParamSpec
     std::vector<ChoiceSpec> choices;
 };
 
-/** All 119 host parameters in manifest order. */
+/** All 123 host parameters in manifest order. */
 const std::vector<ParamSpec>& allParameters();
 
 const ParamSpec* findParameter (juce::StringRef id);

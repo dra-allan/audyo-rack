@@ -80,6 +80,7 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     drench::DrenchParamState s;
 
     s.masterBypass = b ("master.bypass");
+    s.magnitude = f ("master.magnitude");
 
     s.tone.enabled = b ("tone.enabled");
     s.tone.lowCut = f ("tone.lowCut");
@@ -103,6 +104,7 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.space.feedback = f ("space.feedback");
     s.space.decay = f ("space.decay");
     s.space.preDelay = f ("space.preDelay");
+    s.space.target = f ("space.target");
 
     s.width.enabled = b ("width.enabled");
     s.width.width = f ("width.width");
@@ -132,6 +134,7 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.tapeDrive.tone = f ("tapeDrive.tone");
     s.tapeDrive.speed = juce::jlimit (0, 2, ci ("tapeDrive.speed"));
     s.tapeDrive.trim = f ("tapeDrive.trim");
+    s.tapeDrive.target = f ("tapeDrive.target");
 
     s.glueComp.enabled = b ("glueComp.enabled");
     s.glueComp.threshold = f ("glueComp.thresh");
@@ -140,6 +143,7 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.glueComp.attack = f ("glueComp.attack");
     s.glueComp.release = f ("glueComp.release");
     s.glueComp.makeup = f ("glueComp.makeup");
+    s.glueComp.target = f ("glueComp.target");
 
     s.pump.enabled = b ("pump.enabled");
     s.pump.depth = f ("pump.depth");
@@ -341,6 +345,16 @@ void AudyoRackAudioProcessor::setUiStateJSON (const juce::String& json)
     }
 
     applyOrderFromJSON (json);
+
+    const auto parsed = juce::JSON::parse (json);
+    if (auto* object = parsed.getDynamicObject())
+    {
+        if (object->getProperty ("reason").toString() == "presetApply")
+        {
+            if (auto* magnitude = apvts.getParameter ("master.magnitude"))
+                magnitude->setValueNotifyingHost (magnitude->convertTo0to1 (100.0f));
+        }
+    }
 }
 
 juce::var AudyoRackAudioProcessor::getParameterValueForUI (juce::StringRef id) const

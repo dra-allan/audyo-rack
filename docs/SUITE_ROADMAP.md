@@ -1,10 +1,17 @@
-# DRENCH suite expansion: handoff
+# DRENCH suite expansion: status and handoff
 
 Goal: make DRENCH the only plugin needed on a channel or bus (drums, kick,
 snare, instruments, buses). Add six modules, then source presets and 10+ slots.
 
-Nothing in `Source/Drench/Suite/` is compiled yet. All files are inert until
-wired in.
+Status: all six suite modules are compiled and wired into the engine, parameter
+manifest, processor state, tests, and VST3 probe (`e635d1f`). The host manifest
+now has 123 parameters after appending `master.magnitude` and Target controls for
+Tape Drive, Glue Comp, and Space. The original wiring notes below are kept as a
+reference checklist, not as the current state.
+
+Still open: HTML module definitions for the six suite modules, source presets,
+and a macOS AU/`auval` pass. The dry-path latency compensation described below
+is already implemented and verified in the unit tests and VST3 probe.
 
 ## Files
 
@@ -20,22 +27,24 @@ wired in.
 
 Still to write: the HTML module definitions for all six modules.
 
+Implemented afterward: Magnitude/Target (DB-30-inspired) in the engine and the
+HTML UI for existing modules; see `Tests/DrenchTests.cpp`.
+
 Suggested chain order for a channel strip: input, gate, eq, comp, de-esser,
 transient, then the existing creative modules, then output last.
 
 ## Order of work
 
-1. Fix the UI echo bug: a knob drag emits a param, the host echoes it back via
-   `parameterChanged`, and JS applies it mid-drag. Skip the echo for any param
-   with an open gesture.
-2. Latency compensation. The output limiter has 1.5 ms of lookahead and
-   `setLatencySamples` is never called, so the dry path used by master mix and
-   master bypass is misaligned. Delay the dry path by the reported latency,
-   report it from `prepareToPlay`, and update the bypass tests in
-   `Tests/DrenchTests.cpp` and `Scripts/vst3-probe.cpp`, which currently assert
-   output equals input. Do this before any lookahead gate or compressor.
-3. Wire in EQ and compressor, then gate, transient, input, de-esser.
-4. Source presets (kick, snare, bass, vocal, drum bus, mix bus), then 10+ slots.
+1. [done] Fix the UI echo bug: a knob drag emits a param, the host echoes it
+   back via `parameterChanged`, and JS applies it mid-drag. Skip the echo for
+   any param with an open gesture.
+2. [done] Latency compensation. The output limiter has 1.5 ms of lookahead;
+   delay the dry path by the reported latency, report it from `prepareToPlay`,
+   and update bypass tests. Verified in `Tests/DrenchTests.cpp` and
+   `Scripts/vst3-probe.cpp`.
+3. [done] Wire in EQ and compressor, then gate, transient, input, de-esser.
+4. [open] Source presets (kick, snare, bass, vocal, drum bus, mix bus), then
+   10+ slots.
 
 ## Wiring checklist (per module)
 

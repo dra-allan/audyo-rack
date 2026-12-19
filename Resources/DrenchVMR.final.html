@@ -183,6 +183,30 @@
     }
     .bpm-input[readonly] { color: #93c5fd; cursor: default; }
 
+    .mag-box {
+      display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
+      background: #0d0e12; border: 1px solid #3c424e; border-radius: 4px;
+    }
+    .mag-range { width: 58px; height: 12px; accent-color: #f59e0b; cursor: pointer; }
+    .mag-val { font-size: 8px; font-weight: 700; color: var(--amber-bright); width: 25px; text-align: right; }
+
+    .target-slider-unit { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .target-track {
+      position: relative; width: 86%; height: 14px; border-radius: 3px; cursor: ew-resize; touch-action: none;
+      background: linear-gradient(90deg, #0b0d10 0%, #1d2128 50%, #0b0d10 100%);
+      border: 1px solid #3a414d; box-shadow: inset 0 1px 3px #000;
+    }
+    .target-track::after {
+      content: ''; position: absolute; left: 50%; top: 1px; bottom: 1px; width: 1px;
+      background: rgba(255, 255, 255, 0.35);
+    }
+    .target-fill { position: absolute; top: 2px; bottom: 2px; border-radius: 2px; pointer-events: none; }
+    .target-thumb {
+      position: absolute; top: 50%; width: 8px; height: 18px; margin-left: -4px; margin-top: -9px;
+      border-radius: 2px; background: linear-gradient(180deg, #f3f4f6, #9ca3af);
+      border: 1px solid #111; box-shadow: 0 1px 3px #000; pointer-events: none;
+    }
+
     .master-toggle {
       height: 24px; padding: 0 9px; border-radius: 4px;
       border: 1px solid #15803d; background: linear-gradient(180deg, #166534 0%, #14532d 100%);
@@ -582,6 +606,12 @@
               <input id="bpmInput" class="bpm-input mono" type="number" min="40" max="240" value="120" aria-label="Host BPM" />
             </div>
 
+            <div class="mag-box" title="Magnitude scales creative controls only; resets to 100% on preset load">
+              <span class="mono" style="font-size:8px;font-weight:700;color:#d1d5db;">MAG</span>
+              <input id="magnitudeInput" class="mag-range" type="range" min="0" max="100" step="1" value="100" aria-label="Master Magnitude" />
+              <span id="magnitudeVal" class="mag-val mono">100%</span>
+            </div>
+
             <button id="masterToggleBtn" class="master-toggle">
               <span id="masterLed" class="jewel green-on"></span>
               <span id="masterTxt">ACTIVE</span>
@@ -681,12 +711,13 @@
       },
       space: {
         id: 'space', name: 'SPACE', cat: 'Space', theme: 'theme-space', cap: 'ssl-red', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#f59e0b', led: 'amber-on', core: true, sub: 'DELAY + REV',
-        defaults: { enabled: true, mix: 42, reverbType: 'HALL', delaySync: '1/4', feedback: 34, decay: 3.4, preDelay: 24 },
+        defaults: { enabled: true, mix: 42, reverbType: 'HALL', delaySync: '1/4', feedback: 34, decay: 3.4, preDelay: 24, target: 0 },
         params: {
           mix: { label: 'MIX', min: 0, max: 100, scale: 'lin', unit: '%', def: 42, cap: 'ssl-red' },
           feedback: { label: 'FEEDBACK', min: 0, max: 90, scale: 'lin', unit: '%', def: 34, cap: 'ssl-amber' },
           decay: { label: 'DECAY', min: 0.4, max: 12.0, scale: 'log', unit: 's', def: 3.4, dec: 1, cap: 'ssl-green' },
-          preDelay: { label: 'PRE-DLY', min: 0, max: 120, scale: 'lin', unit: 'ms', def: 24, cap: 'ssl-blue' }
+          preDelay: { label: 'PRE-DLY', min: 0, max: 120, scale: 'lin', unit: 'ms', def: 24, cap: 'ssl-blue' },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
         }
       },
       width: {
@@ -718,21 +749,23 @@
       },
       tapeDrive: {
         id: 'tapeDrive', name: 'TAPE DRIVE', cat: 'Dyn', theme: 'theme-tape', cap: 'ssl-red', knobStyle: 'bakelite', knobBody: 'espresso', arcColor: '#ef4444', led: 'red-on', core: false, sub: 'SATURATION',
-        defaults: { enabled: true, drive: 40, tone: 52, speed: '15', trim: 0 },
+        defaults: { enabled: true, drive: 40, tone: 52, speed: '15', trim: 0, target: 0 },
         params: {
           drive: { label: 'DRIVE', min: 0, max: 100, scale: 'lin', unit: '%', def: 40 },
           tone: { label: 'TONE', min: 0, max: 100, scale: 'lin', unit: '%', def: 52 },
-          trim: { label: 'OUTPUT', min: -12, max: 12, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 }
+          trim: { label: 'OUTPUT', min: -12, max: 12, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
         }
       },
       glueComp: {
         id: 'glueComp', name: 'GLUE COMP', cat: 'Dyn', theme: 'theme-glue', cap: 'ssl-red', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#16a34a', led: 'green-on', core: false, sub: 'FET / VCA',
-        defaults: { enabled: true, thresh: -18, ratio: '4:1', attack: 14, release: 120, makeup: 2.5 },
+        defaults: { enabled: true, thresh: -18, ratio: '4:1', attack: 14, release: 120, makeup: 2.5, target: 0 },
         params: {
           thresh: { label: 'THRESH', min: -40, max: 0, scale: 'lin', unit: 'dB', def: -18, dec: 1 },
           attack: { label: 'ATTACK', min: 1, max: 100, scale: 'log', unit: 'ms', def: 14 },
           release: { label: 'RELEASE', min: 20, max: 600, scale: 'log', unit: 'ms', def: 120 },
-          makeup: { label: 'MAKEUP', min: 0, max: 18, scale: 'lin', unit: 'dB', def: 2.5, dec: 1 }
+          makeup: { label: 'MAKEUP', min: 0, max: 18, scale: 'lin', unit: 'dB', def: 2.5, dec: 1 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
         }
       },
       pump: {
@@ -766,6 +799,12 @@
     };
 
     const ALL_MODULE_IDS = Object.keys(MODULES);
+    const MAG_NEUTRALS = {
+      'tone.tilt': 0, 'movement.mix': 0, 'space.mix': 0, 'width.width': 100,
+      'underwater.depth': 0, 'tapeDrive.drive': 0, 'glueComp.thresh': 0,
+      'glueComp.makeup': 0, 'pump.depth': 0, 'lofiDrift.wobble': 0,
+      'lofiDrift.noise': 0, 'lofiDrift.bitCrush': 16, 'autoPan.depth': 0
+    };
     const CATS = ['All', 'EQ', 'Dyn', 'Mod', 'Space', 'Out'];
     let activeCat = 'All';
     let searchTerm = '';
@@ -865,6 +904,7 @@
       modules: baseModules(),
       bpm: 120,
       globalBypass: false,
+      magnitude: 100,
       presetIndex: 0
     };
 
@@ -900,6 +940,18 @@
       emitJuceEvent('drenchParam', { id: paramId, modId, key, value: val });
     }
 
+    function syncMagnitudeUI() {
+      const input = document.getElementById('magnitudeInput'), val = document.getElementById('magnitudeVal');
+      if (input) input.value = String(state.magnitude);
+      if (val) val.textContent = `${Math.round(state.magnitude)}%`;
+    }
+
+    function refreshGhostRings() {
+      Object.keys(knobUpdaters).forEach(id => {
+        if (MAG_NEUTRALS[id] !== undefined) knobUpdaters[id](true);
+      });
+    }
+
     function emitUiState(reason) {
       if (suppressEmit) return;
       emitJuceEvent('drenchUiState', {
@@ -916,6 +968,7 @@
     function emitAllCurrentParams() {
       if (suppressEmit) return;
       emitJuceEvent('drenchParam', { id: 'master.bypass', modId: 'master', key: 'bypass', value: state.globalBypass });
+      emitJuceEvent('drenchParam', { id: 'master.magnitude', modId: 'master', key: 'magnitude', value: state.magnitude });
       ALL_MODULE_IDS.forEach(modId => {
         const m = state.modules[modId];
         Object.keys(m).forEach(key => {
@@ -925,7 +978,7 @@
     }
 
     function captureSnap() {
-      return JSON.parse(JSON.stringify({ order: state.order, modules: state.modules, bpm: state.bpm, globalBypass: state.globalBypass }));
+      return JSON.parse(JSON.stringify({ order: state.order, modules: state.modules, bpm: state.bpm, globalBypass: state.globalBypass, magnitude: state.magnitude }));
     }
 
     function switchAB(slot) {
@@ -938,6 +991,8 @@
       state.modules = JSON.parse(JSON.stringify(s.modules));
       state.bpm = s.bpm;
       state.globalBypass = Boolean(s.globalBypass);
+      state.magnitude = s.magnitude === undefined ? 100 : s.magnitude;
+      syncMagnitudeUI();
       document.getElementById('bpmInput').value = state.bpm;
       document.getElementById('abBtnA').classList.toggle('active', slot === 'A');
       document.getElementById('abBtnB').classList.toggle('active', slot === 'B');
@@ -980,10 +1035,94 @@
       return Math.round(val) + '%';
     }
 
+    function makeTargetSlider(modId) {
+      const def = MODULES[modId].params.target;
+      const paramId = `${modId}.target`;
+      const wrap = document.createElement('div');
+      wrap.className = 'target-slider-unit';
+      wrap.innerHTML = `
+        <div class="target-track" role="slider" tabindex="0" aria-label="${MODULES[modId].name} Target" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+          <div class="target-fill"></div><div class="target-thumb"></div>
+        </div>
+        <div class="knob-label">TARGET · SUSTAIN ← → TRANSIENT</div>
+        <div class="knob-val mono">0%</div>
+      `;
+      const track = wrap.querySelector('.target-track'), fill = wrap.querySelector('.target-fill');
+      const thumb = wrap.querySelector('.target-thumb'), valEl = wrap.querySelector('.knob-val');
+
+      function update(fromHost = false) {
+        const v = Math.max(-100, Math.min(100, state.modules[modId].target));
+        const pct = (v + 100) / 2, lo = Math.min(pct, 50), hi = Math.max(pct, 50);
+        fill.style.left = `${lo.toFixed(1)}%`;
+        fill.style.width = `${(hi - lo).toFixed(1)}%`;
+        fill.style.background = v < 0
+          ? 'linear-gradient(90deg, #0ea5e9, #38bdf8)'
+          : 'linear-gradient(90deg, #f59e0b, #ef4444)';
+        thumb.style.left = `${pct.toFixed(1)}%`;
+        valEl.textContent = `${v > 0 ? '+' : ''}${Math.round(v)}%`;
+        track.setAttribute('aria-valuenow', String(Math.round(v)));
+        if (!fromHost) emitParam(modId, 'target', v);
+      }
+
+      const setFromX = (clientX) => {
+        const rect = track.getBoundingClientRect();
+        const norm = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        const v = Math.round(-100 + norm * 200);
+        if (state.modules[modId].target === v) return;
+        state.modules[modId].target = v;
+        update();
+        tip(`${MODULES[modId].name} TARGET: ${v > 0 ? '+' : ''}${v}%`);
+      };
+
+      track.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        beginGesture(paramId);
+        setFromX(e.clientX);
+        const mm = (ev) => setFromX(ev.clientX);
+        const mu = () => { endGesture(paramId); window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); };
+        window.addEventListener('mousemove', mm);
+        window.addEventListener('mouseup', mu);
+      });
+      track.addEventListener('touchstart', (e) => {
+        if (!e.touches.length) return;
+        e.preventDefault(); beginGesture(paramId); setFromX(e.touches[0].clientX);
+      }, { passive: false });
+      track.addEventListener('touchmove', (e) => {
+        if (e.touches.length) { e.preventDefault(); setFromX(e.touches[0].clientX); }
+      }, { passive: false });
+      track.addEventListener('touchend', () => endGesture(paramId));
+      track.addEventListener('wheel', (e) => {
+        e.preventDefault(); beginGesture(paramId);
+        const step = e.shiftKey ? 1 : 5;
+        state.modules[modId].target = Math.max(-100, Math.min(100, state.modules[modId].target + (e.deltaY < 0 ? step : -step)));
+        update(); endGesture(paramId);
+      }, { passive: false });
+      track.addEventListener('dblclick', () => {
+        beginGesture(paramId); state.modules[modId].target = 0; update(); endGesture(paramId);
+      });
+      track.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault(); beginGesture(paramId);
+        let v = state.modules[modId].target;
+        if (e.key === 'ArrowLeft') v -= e.shiftKey ? 1 : 5;
+        else if (e.key === 'ArrowRight') v += e.shiftKey ? 1 : 5;
+        else if (e.key === 'Home') v = -100;
+        else v = 100;
+        state.modules[modId].target = Math.max(-100, Math.min(100, v));
+        update(); endGesture(paramId);
+      });
+
+      knobUpdaters[paramId] = update;
+      update(true);
+      return wrap;
+    }
+
     function makeKnob(modId, key, small = false) {
       const mod = MODULES[modId];
       const def = mod.params[key];
       const paramId = `${modId}.${key}`;
+      const magNeutral = MAG_NEUTRALS[paramId];
+      const hasGhost = magNeutral !== undefined;
       const vw = small ? 52 : 78, vh = small ? 52 : 70;
       const cx = vw / 2, cy = small ? 26 : 37;
       const rTickIn = small ? 20.5 : 26.0, rTickOut = small ? 23.8 : 29.8;
@@ -1071,6 +1210,7 @@
             ${ticksSvg}${scaleLabelsSvg}
             <circle cx="${cx}" cy="${cy}" r="${rArc}" fill="none" stroke="rgba(0,0,0,0.45)" stroke-width="2" stroke-dasharray="${arcSpan.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(135 ${cx} ${cy})" stroke-linecap="round"/>
             <circle class="k-arc" cx="${cx}" cy="${cy}" r="${rArc}" fill="none" stroke="${arcColor}" stroke-width="2" stroke-dasharray="0 ${circ.toFixed(1)}" transform="rotate(135 ${cx} ${cy})" stroke-linecap="round"/>
+            ${hasGhost ? `<circle class="k-ghost" cx="${cx}" cy="${cy}" r="${(rArc + 1.2).toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.62)" stroke-width="1.2" stroke-dasharray="0 ${circ.toFixed(1)}" transform="rotate(135 ${cx} ${cy})" stroke-linecap="round" pointer-events="none"/>` : ''}
             <ellipse cx="${cx + (small ? 2.5 : 3.8)}" cy="${cy + (small ? 4.8 : 6.8)}" rx="${rSkirt + 0.5}" ry="${rSkirt * 0.96}" fill="rgba(0,0,0,0.65)" filter="url(#${uid}_sh)"/>
             <path d="M ${cx - rSkirt} ${cy} L ${cx - rSkirt} ${cy + extrude} A ${rSkirt} ${rSkirt} 0 0 0 ${cx + rSkirt} ${cy + extrude} L ${cx + rSkirt} ${cy} Z" fill="url(#${uid}_side)" stroke="#050608" stroke-width="0.8"/>
             <g class="k-rotor" transform="rotate(0 ${cx} ${cy})">
@@ -1088,17 +1228,29 @@
       `;
 
       const kWrap = wrap.querySelector('.knob-wrap'), arc = wrap.querySelector('.k-arc'), rotor = wrap.querySelector('.k-rotor'), valEl = wrap.querySelector('.knob-val');
+      const ghost = wrap.querySelector('.k-ghost');
+
+      function setArc(el, norm) {
+        if (!el) return;
+        if (def.center !== undefined) {
+          const cn = toNorm(def, def.center), len = Math.abs(norm - cn) * arcSpan, off = -(Math.min(norm, cn) * arcSpan);
+          el.setAttribute('stroke-dasharray', `${len.toFixed(1)} ${circ.toFixed(1)}`);
+          el.setAttribute('stroke-dashoffset', off.toFixed(1));
+        } else {
+          el.setAttribute('stroke-dasharray', `${(norm * arcSpan).toFixed(1)} ${circ.toFixed(1)}`);
+          el.setAttribute('stroke-dashoffset', '0');
+        }
+      }
 
       function update(fromHost = false) {
         const v = state.modules[modId][key], n = toNorm(def, v);
         rotor.setAttribute('transform', `rotate(${(START_A + n * (END_A - START_A)).toFixed(1)} ${cx} ${cy})`);
-        if (def.center !== undefined) {
-          const cn = toNorm(def, def.center), len = Math.abs(n - cn) * arcSpan, off = -(Math.min(n, cn) * arcSpan);
-          arc.setAttribute('stroke-dasharray', `${len.toFixed(1)} ${circ.toFixed(1)}`);
-          arc.setAttribute('stroke-dashoffset', off.toFixed(1));
-        } else {
-          arc.setAttribute('stroke-dasharray', `${(n * arcSpan).toFixed(1)} ${circ.toFixed(1)}`);
-          arc.setAttribute('stroke-dashoffset', '0');
+        setArc(arc, n);
+        if (ghost) {
+          const mag = Math.max(0, Math.min(1, state.magnitude / 100));
+          const effective = magNeutral + (v - magNeutral) * mag;
+          setArc(ghost, toNorm(def, effective));
+          ghost.style.display = mag >= 0.999 ? 'none' : '';
         }
         valEl.textContent = fmt(def, v);
         if (!fromHost) emitParam(modId, key, v);
@@ -1358,6 +1510,7 @@
           p.appendChild(makeKnob('movement', 'detune', true)); p.appendChild(makeKnob('movement', 'spread', true)); body.appendChild(p);
         } else if (modId === 'space') {
           body.appendChild(makeKnob('space', 'mix'));
+          body.appendChild(makeTargetSlider('space'));
           body.appendChild(makeDivider('REVERB TYPE'));
           body.appendChild(makeSeg('space', 'reverbType', ['HALL', 'PLATE', 'ROOM'], ['HALL', 'PLATE', 'ROOM'], 3));
           body.appendChild(makeSeg('space', 'reverbType', ['SHIMMER', 'SPRING'], ['SHIMMER', 'SPRING'], 2));
@@ -1433,10 +1586,12 @@
           body.appendChild(makeToggle('output', 'monoCheck', 'MONO CHECK'));
         } else if (modId === 'tapeDrive') {
           body.appendChild(makeKnob('tapeDrive', 'drive'));
+          body.appendChild(makeTargetSlider('tapeDrive'));
           body.appendChild(makeDivider('SPEED (IPS)')); body.appendChild(makeSeg('tapeDrive', 'speed', ['7.5', '15', '30'], null, 3));
           body.appendChild(makeDivider('FINE TUNE')); body.appendChild(makeKnob('tapeDrive', 'tone', true)); body.appendChild(makeKnob('tapeDrive', 'trim', true));
         } else if (modId === 'glueComp') {
           body.appendChild(makeKnob('glueComp', 'thresh'));
+          body.appendChild(makeTargetSlider('glueComp'));
           body.appendChild(makeDivider('RATIO')); body.appendChild(makeSeg('glueComp', 'ratio', ['2:1', '4:1', '10:1'], null, 3));
           body.appendChild(makeDivider('FINE TUNE'));
           const p = document.createElement('div'); p.className = 'knob-pair';
@@ -1555,6 +1710,8 @@
       state.order = [...p.order];
       state.modules = baseModules();
       Object.keys(p.modules).forEach(id => { state.modules[id] = Object.assign(cloneDef(id), p.modules[id]); });
+      state.magnitude = 100;
+      syncMagnitudeUI();
       renderPresetSelect(); renderRack(); renderBrowser();
       if (!fromHost) { emitAllCurrentParams(); emitUiState('presetApply'); }
       tip(`Loaded: ${p.name}`);
@@ -1615,6 +1772,18 @@
         }
       });
     }
+
+    const magnitudeInputEl = document.getElementById('magnitudeInput');
+    magnitudeInputEl.addEventListener('input', (e) => {
+      const v = Math.max(0, Math.min(100, Number(e.target.value)));
+      if (state.magnitude === v) return;
+      state.magnitude = v;
+      syncMagnitudeUI();
+      refreshGhostRings();
+      emitParam('master', 'magnitude', v);
+      tip(`MASTER MAGNITUDE: ${Math.round(v)}%`);
+    });
+    syncMagnitudeUI();
 
     document.getElementById('masterToggleBtn').addEventListener('click', () => {
       beginGesture('master.bypass');
@@ -1897,6 +2066,14 @@
         syncMasterBypassUI();
         return;
       }
+      if (paramId === 'master.magnitude') {
+        const m = Math.max(0, Math.min(100, Number(val)));
+        if (state.magnitude === m) return;
+        state.magnitude = m;
+        syncMagnitudeUI();
+        refreshGhostRings();
+        return;
+      }
       const dot = paramId.indexOf('.');
       if (dot < 0) return;
       const modId = paramId.slice(0, dot), key = paramId.slice(dot + 1);
@@ -1923,6 +2100,10 @@
         try { applyParameterSilent(paramId, val); } finally { suppressEmit = false; }
       },
       setNormalized(paramId, norm01) {
+        if (paramId === 'master.magnitude') {
+          this.setParameterById(paramId, Math.max(0, Math.min(1, norm01)) * 100);
+          return;
+        }
         const dot = paramId.indexOf('.');
         if (dot < 0) return;
         const modId = paramId.slice(0, dot), key = paramId.slice(dot + 1);

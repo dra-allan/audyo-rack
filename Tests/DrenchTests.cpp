@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <set>
+#include <functional>
 #include "../Source/PluginProcessor.h"
 #include "../Source/Drench/DrenchParameters.h"
 #include "../Source/Drench/DrenchEngine.h"
@@ -48,6 +49,26 @@ juce::AudioBuffer<float> makeConstant (int channels, int samples, float left, fl
         buffer.setSample (0, i, left);
         if (channels > 1)
             buffer.setSample (1, i, right);
+    }
+    return buffer;
+}
+
+juce::AudioBuffer<float> makePinkNoise (int channels, int samples, float gain, int seed)
+{
+    juce::AudioBuffer<float> buffer (channels, samples);
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        juce::Random random (seed + ch * 7919);
+        float b0 = 0.0f, b1 = 0.0f, b2 = 0.0f;
+        for (int i = 0; i < samples; ++i)
+        {
+            const auto white = random.nextFloat() * 2.0f - 1.0f;
+            b0 = 0.99765f * b0 + white * 0.0990460f;
+            b1 = 0.96300f * b1 + white * 0.2965164f;
+            b2 = 0.57000f * b2 + white * 1.0526913f;
+            const auto pink = (b0 + b1 + b2 + white * 0.1848f) * 0.25f;
+            buffer.setSample (ch, i, pink * gain);
+        }
     }
     return buffer;
 }
@@ -112,7 +133,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 119, "manifest has 119 parameters");
+    check ((int) specs.size() == 123, "manifest has 123 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -123,10 +144,16 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 119, "APVTS has 119 parameters");
+    check (processor.getParameters().size() == 123, "APVTS has 123 parameters");
     check (drench::moduleIds().size() == 17, "manifest has 17 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
+    check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
+    check (drench::parameterIndexForId ("tapeDrive.target") == 120, "tapeDrive.target appends at index 120");
+    check (drench::parameterIndexForId ("glueComp.target") == 121, "glueComp.target appends at index 121");
+    check (drench::parameterIndexForId ("space.target") == 122, "space.target appends at index 122");
+    checkClose ((double) processor.getParameterValueForUI ("master.magnitude"), 100.0, 0.001, "master.magnitude defaults to 100");
+    checkClose ((double) processor.getParameterValueForUI ("tapeDrive.target"), 0.0, 0.001, "tapeDrive.target defaults to 0");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");
@@ -209,6 +236,10 @@ void testParameterManifest()
     mapped.setParameterFromUI ("transient.sustain", juce::var (-30.0));
     mapped.setParameterFromUI ("deEsser.freq", juce::var (5000.0));
     mapped.setParameterFromUI ("deEsser.ratio", juce::var (6.0));
+    mapped.setParameterFromUI ("master.magnitude", juce::var (35.0));
+    mapped.setParameterFromUI ("tapeDrive.target", juce::var (-50.0));
+    mapped.setParameterFromUI ("glueComp.target", juce::var (100.0));
+    mapped.setParameterFromUI ("space.target", juce::var (-25.0));
 
     juce::AudioBuffer<float> silent (2, 512);
     silent.clear();
@@ -231,6 +262,10 @@ void testParameterManifest()
     checkClose (mappedState.transient.sustain, -30.0, 0.001, "transient.sustain maps to engine state");
     checkClose (mappedState.deEsser.freqHz, 5000.0, 0.001, "deEsser.freq maps to engine state");
     checkClose (mappedState.deEsser.ratio, 6.0, 0.001, "deEsser.ratio maps to engine state");
+    checkClose (mappedState.magnitude, 35.0, 0.001, "master.magnitude maps to engine state");
+    checkClose (mappedState.tapeDrive.target, -50.0, 0.001, "tapeDrive.target maps to engine state");
+    checkClose (mappedState.glueComp.target, 100.0, 0.001, "glueComp.target maps to engine state");
+    checkClose (mappedState.space.target, -25.0, 0.001, "space.target maps to engine state");
 }
 
 void testEngineBasics()
@@ -890,6 +925,230 @@ void testSuiteModules()
     }
 }
 
+
+void testMagnitudeAndTarget()
+{
+    constexpr double sr = 48000.0;
+    const int latencySamples = (int) (sr * 0.0015);
+
+    // Magnitude 0 should bring every scaled creative control back to neutral.
+    struct MagnitudeCase
+    {
+        const char* id;
+        std::function<void (drench::DrenchParamState&)> setup;
+    };
+
+    const std::vector<MagnitudeCase> cases {
+        { "tone", [] (drench::DrenchParamState& s)
+          { s.tone.enabled = true; s.tone.lowCut = 20.0f; s.tone.highCut = 20000.0f; s.tone.slope = 12; s.tone.tilt = 4.0f; } },
+        { "movement", [] (drench::DrenchParamState& s)
+          { s.movement.enabled = true; s.movement.mix = 80.0f; } },
+        { "space", [] (drench::DrenchParamState& s)
+          { s.space.enabled = true; s.space.mix = 85.0f; } },
+        { "width", [] (drench::DrenchParamState& s)
+          { s.width.enabled = true; s.width.width = 180.0f; s.width.monoMaker = 20.0f; s.width.msBal = 0.0f; s.width.pan = 0.0f; } },
+        { "underwater", [] (drench::DrenchParamState& s)
+          { s.underwater.enabled = true; s.underwater.depth = 90.0f; s.underwater.sweepBars = 0; s.underwater.resonance = 0.0f; s.underwater.drive = 0.0f; } },
+        { "tapeDrive", [] (drench::DrenchParamState& s)
+          { s.tapeDrive.enabled = true; s.tapeDrive.drive = 80.0f; s.tapeDrive.tone = 50.0f; s.tapeDrive.speed = 2; s.tapeDrive.trim = 0.0f; } },
+        { "glueComp", [] (drench::DrenchParamState& s)
+          { s.glueComp.enabled = true; s.glueComp.threshold = -30.0f; s.glueComp.ratio = 10.0f; s.glueComp.attack = 1.0f; s.glueComp.release = 20.0f; s.glueComp.makeup = 6.0f; } },
+        { "pump", [] (drench::DrenchParamState& s)
+          { s.pump.enabled = true; s.pump.depth = 90.0f; s.pump.mix = 100.0f; } },
+        { "lofiDrift", [] (drench::DrenchParamState& s)
+          { s.lofiDrift.enabled = true; s.lofiDrift.wobble = 60.0f; s.lofiDrift.noise = 50.0f; s.lofiDrift.bitCrush = 6.0f; s.lofiDrift.lowPass = 18000.0f; } },
+        { "autoPan", [] (drench::DrenchParamState& s)
+          { s.autoPan.enabled = true; s.autoPan.depth = 90.0f; } }
+    };
+
+    const auto setNeutral = [] (drench::DrenchParamState& s)
+    {
+        s.tone.tilt = 0.0f;
+        s.movement.mix = 0.0f;
+        s.space.mix = 0.0f;
+        s.width.width = 100.0f;
+        s.underwater.depth = 0.0f;
+        s.tapeDrive.drive = 0.0f;
+        s.glueComp.threshold = 0.0f;
+        s.glueComp.makeup = 0.0f;
+        s.pump.depth = 0.0f;
+        s.lofiDrift.wobble = 0.0f;
+        s.lofiDrift.noise = 0.0f;
+        s.lofiDrift.bitCrush = 16.0f;
+        s.autoPan.depth = 0.0f;
+    };
+
+    constexpr int noiseSamples = 30000;
+    constexpr int chunkSize = 1024;
+
+    for (int channels : { 1, 2 })
+    {
+        for (const auto& item : cases)
+        {
+            drench::DrenchEngine engine;
+            engine.prepare (sr, chunkSize);
+            engine.setOrder ({ item.id });
+
+            drench::DrenchParamState state;
+            disableAll (state);
+            state.magnitude = 0.0f;
+            item.setup (state);
+            engine.setParameters (state);
+
+            auto input = makePinkNoise (channels, noiseSamples, 0.18f, 0x51a7);
+            auto output = input;
+            engine.process (output, makeTransport());
+            check (isFinite (output), juce::String (item.id) + " magnitude 0 output is finite");
+
+            drench::DrenchEngine referenceEngine;
+            referenceEngine.prepare (sr, chunkSize);
+            referenceEngine.setOrder ({ item.id });
+            drench::DrenchParamState neutralState;
+            disableAll (neutralState);
+            neutralState.magnitude = 100.0f;
+            item.setup (neutralState);
+            setNeutral (neutralState);
+            referenceEngine.setParameters (neutralState);
+
+            auto reference = input;
+            referenceEngine.process (reference, makeTransport());
+
+            bool identicalToNeutral = true;
+            for (int ch = 0; ch < channels; ++ch)
+                for (int i = 0; i < noiseSamples; ++i)
+                    if (output.getSample (ch, i) != reference.getSample (ch, i))
+                        identicalToNeutral = false;
+
+            check (identicalToNeutral,
+                   juce::String (item.id) + " magnitude 0 matches neutral settings ("
+                       + (channels == 1 ? "mono" : "stereo") + ")");
+        }
+    }
+
+    // Magnitude 50 lands halfway between neutral and the full pump depth.
+    for (int channels : { 1, 2 })
+    {
+        const auto runPump = [&] (float magnitude)
+        {
+            drench::DrenchEngine engine;
+            engine.prepare (sr, 4096);
+            engine.setOrder ({ "pump" });
+            drench::DrenchParamState state;
+            disableAll (state);
+            state.pump.enabled = true;
+            state.pump.depth = 80.0f;
+            state.pump.rateBeats = 1.0f;
+            state.pump.shape = 50.0f;
+            state.pump.mix = 100.0f;
+            state.magnitude = magnitude;
+            engine.setParameters (state);
+
+            auto output = makeConstant (channels, 4096, 0.5f, 0.5f);
+            engine.process (output, makeTransport (0.5));
+            return output.getSample (0, 2000);
+        };
+
+        const auto whole = runPump (100.0f);
+        const auto half = runPump (50.0f);
+        const auto none = runPump (0.0f);
+        const auto duck = std::pow (0.5f, 0.4f + 0.5f * 2.6f);
+        const auto expectedWhole = 0.5f * (1.0f - 0.8f * (1.0f - duck));
+        checkClose ((double) none, 0.5, 1.0e-5, "magnitude 0 pump is neutral");
+        checkClose ((double) whole, expectedWhole, 1.0e-4, "magnitude 100 pump uses full depth");
+        checkClose ((double) half, ((double) whole + (double) none) * 0.5, 1.0e-4,
+                    "magnitude 50 lands halfway (mono/stereo)");
+    }
+
+    // Magnitude 100 + target 0 must be bit-identical to the legacy module path.
+    for (int channels : { 1, 2 })
+    {
+        constexpr int block = 4096;
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.tapeDrive.enabled = true;
+        state.tapeDrive.drive = 70.0f;
+        state.tapeDrive.tone = 60.0f;
+        state.tapeDrive.speed = 0;
+        state.tapeDrive.trim = 0.0f;
+        state.tapeDrive.target = 0.0f;
+        state.magnitude = 100.0f;
+
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "tapeDrive" });
+        engine.setParameters (state);
+
+        auto input = makePinkNoise (channels, block, 0.2f, 0x29a1);
+        auto engineOutput = input;
+        engine.process (engineOutput, makeTransport());
+
+        drench::TapeDriveModule reference;
+        reference.prepare (sr, block);
+        auto referenceOutput = input;
+        reference.process (referenceOutput, state.tapeDrive);
+
+        bool identical = true;
+        for (int ch = 0; ch < channels; ++ch)
+            for (int i = latencySamples; i < block; ++i)
+                if (engineOutput.getSample (ch, i) != referenceOutput.getSample (ch, i - latencySamples))
+                    identical = false;
+
+        check (identical, "magnitude 100 and target 0 are bit-identical to the old path");
+    }
+
+    // Positive target processes the transient region; negative target processes the tail.
+    for (int channels : { 1, 2 })
+    {
+        constexpr int block = 8192;
+        const auto runGlue = [&] (float target)
+        {
+            drench::DrenchParamState state;
+            disableAll (state);
+            state.glueComp.enabled = true;
+            state.glueComp.threshold = -30.0f;
+            state.glueComp.ratio = 10.0f;
+            state.glueComp.attack = 1.0f;
+            state.glueComp.release = 120.0f;
+            state.glueComp.makeup = 0.0f;
+            state.glueComp.target = target;
+            state.magnitude = 100.0f;
+
+            drench::DrenchEngine engine;
+            engine.prepare (sr, block);
+            engine.setOrder ({ "glueComp" });
+            engine.setParameters (state);
+
+            juce::AudioBuffer<float> input (channels, block);
+            for (int i = 0; i < block; ++i)
+            {
+                const auto value = i < 2048 ? 1.0f : 0.3f;
+                for (int ch = 0; ch < channels; ++ch)
+                    input.setSample (ch, i, value);
+            }
+
+            engine.process (input, makeTransport());
+            check (isFinite (input), "target glue output is finite");
+            return input;
+        };
+
+        const auto transients = runGlue (100.0f);
+        const auto sustain = runGlue (-100.0f);
+        const auto neutral = runGlue (0.0f);
+
+        const auto earlyTransients = rms (transients, 0, 400, 1200);
+        const auto earlySustain = rms (sustain, 0, 400, 1200);
+        const auto tailTransients = rms (transients, 0, 5000, 7000);
+        const auto tailSustain = rms (sustain, 0, 5000, 7000);
+
+        check (earlyTransients < earlySustain * 0.75f,
+               "target +100 processes the transient region more than target -100");
+        check (tailTransients > tailSustain * 2.0f,
+               "target -100 processes the sustain region more than target +100");
+        check (rms (neutral, 0, 5000, 7000) < 0.1f,
+               "target 0 still compresses the full signal");
+    }
+}
+
 void testStateRoundTrip()
 {
     AudyoRackAudioProcessor first;
@@ -905,6 +1164,10 @@ void testStateRoundTrip()
     first.setParameterFromUI ("gate.hold", juce::var (80.0));
     first.setParameterFromUI ("transient.attack", juce::var (40.0));
     first.setParameterFromUI ("deEsser.freq", juce::var (5000.0));
+    first.setParameterFromUI ("master.magnitude", juce::var (60.0));
+    first.setParameterFromUI ("tapeDrive.target", juce::var (-40.0));
+    first.setParameterFromUI ("glueComp.target", juce::var (75.0));
+    first.setParameterFromUI ("space.target", juce::var (-100.0));
     first.setUiStateJSON ("{\"order\":[\"input\",\"gate\",\"tone\",\"eq\",\"comp\",\"deEsser\",\"transient\",\"output\",\"space\"],"
                           "\"bpm\":120,\"presetIndex\":2,\"activeSlot\":\"B\","
                           "\"snapshots\":{\"A\":null,\"B\":null},"
@@ -928,6 +1191,10 @@ void testStateRoundTrip()
     checkClose ((double) second.getParameterValueForUI ("gate.hold"), 80.0, 0.01, "state restores gate.hold");
     checkClose ((double) second.getParameterValueForUI ("transient.attack"), 40.0, 0.01, "state restores transient.attack");
     checkClose ((double) second.getParameterValueForUI ("deEsser.freq"), 5000.0, 0.01, "state restores deEsser.freq");
+    checkClose ((double) second.getParameterValueForUI ("master.magnitude"), 60.0, 0.01, "state restores master.magnitude");
+    checkClose ((double) second.getParameterValueForUI ("tapeDrive.target"), -40.0, 0.01, "state restores tapeDrive.target");
+    checkClose ((double) second.getParameterValueForUI ("glueComp.target"), 75.0, 0.01, "state restores glueComp.target");
+    checkClose ((double) second.getParameterValueForUI ("space.target"), -100.0, 0.01, "state restores space.target");
 
     const auto order = second.getEngine().getOrder();
     check (order.size() == 9 && order[0] == "input" && order[1] == "gate" && order[2] == "tone"
@@ -940,6 +1207,15 @@ void testStateRoundTrip()
     check (object != nullptr && (int) object->getProperty ("presetIndex") == 2, "state restores UI preset index");
     check (object != nullptr && object->getProperty ("activeSlot").toString() == "B", "state restores active snapshot slot");
     check (object != nullptr && object->getProperty ("userPresets").size() == 1, "state restores user presets");
+
+    AudyoRackAudioProcessor presetLoad;
+    presetLoad.setParameterFromUI ("master.magnitude", juce::var (40.0));
+    checkClose ((double) presetLoad.getParameterValueForUI ("master.magnitude"), 40.0, 0.01, "magnitude can be dialed down");
+    presetLoad.setUiStateJSON ("{\"reason\":\"presetApply\",\"order\":[\"tone\"],"
+                               "\"bpm\":120,\"presetIndex\":1,\"activeSlot\":\"A\","
+                               "\"snapshots\":{\"A\":null,\"B\":null},\"userPresets\":[]}");
+    checkClose ((double) presetLoad.getParameterValueForUI ("master.magnitude"), 100.0, 0.01,
+                "loading a preset resets magnitude to 100");
 }
 
 } // namespace
@@ -949,6 +1225,7 @@ int main()
     testParameterManifest();
     testEngineBasics();
     testSuiteModules();
+    testMagnitudeAndTarget();
     testStateRoundTrip();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED")
