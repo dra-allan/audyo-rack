@@ -84,6 +84,7 @@ private:
     SpacerModule spacerModule;
     MultibandModule multibandModule;
     ResonanceModule resonanceModule;
+    VoiceModule voiceModule;
 
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;

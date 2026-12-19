@@ -490,6 +490,10 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
             if (params.resonance.enabled)
                 resonanceModule.process (buffer, params.resonance);
             break;
+        case 21:
+            if (params.voice.enabled)
+                voiceModule.process (buffer, params.voice);
+            break;
         default: break;
     }
 }

@@ -264,6 +264,13 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("resonance.speed", "SPEED", "ms", 5.0f, 500.0f, 80.0f, true, 0);
     addFloat ("resonance.mix", "MIX", "%", 0.0f, 100.0f, 100.0f, false, 0);
 
+    // Voice (Voicentric macro)
+    addBool ("voice.enabled", "Voice Active", true);
+    addFloat ("voice.amount", "AMOUNT", "%", 0.0f, 100.0f, 50.0f, false, 0);
+    addFloat ("voice.tone", "TONE", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("voice.doubler", "DOUBLER", "%", 0.0f, 100.0f, 30.0f, false, 0);
+    addFloat ("voice.space", "SPACE", "%", 0.0f, 100.0f, 25.0f, false, 0);
+
     return p;
 }
 
@@ -275,8 +282,9 @@ const juce::StringArray& moduleIds()
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
         "input", "eq", "comp", "gate", "transient", "deEsser",
-        "rider", "spacer", "multiband", "resonance"
+        "rider", "spacer", "multiband", "resonance", "voice"
     };
+    return ids;
     return ids;
     return ids;
     return ids;

@@ -139,4 +139,14 @@ struct ResonanceParams
     float speedMs = 80.0f;
     float mixPct = 100.0f;
 };
+
+
+struct VoiceParams
+{
+    bool enabled = true;
+    float amount = 50.0f;
+    float tone = 0.0f;
+    float doubler = 30.0f;
+    float space = 25.0f;
+};
 } // namespace drench

@@ -306,6 +306,12 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.resonance.speedMs = f ("resonance.speed");
     s.resonance.mixPct = f ("resonance.mix");
 
+    s.voice.enabled = b ("voice.enabled");
+    s.voice.amount = f ("voice.amount");
+    s.voice.tone = f ("voice.tone");
+    s.voice.doubler = f ("voice.doubler");
+    s.voice.space = f ("voice.space");
+
     return s;
 }
 
