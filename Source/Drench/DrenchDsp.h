@@ -378,6 +378,8 @@ public:
             line.prepare (lookaheadSamples + 8);
 
         releaseCoefficient = 1.0f - std::exp (-1.0f / (float) (0.060 * newSampleRate));
+        requiredGains.assign ((size_t) (lookaheadSamples + 2), 1.0f);
+        attackRamp.assign ((size_t) (lookaheadSamples + 1), 1.0f);
         juce::ignoreUnused (maximumBlockSize);
         reset();
     }
@@ -390,6 +392,11 @@ public:
         envelope = 0.0f;
         gain = 1.0f;
         maxGainReductionDb = 0.0f;
+        std::fill (requiredGains.begin(), requiredGains.end(), 1.0f);
+        std::fill (attackRamp.begin(), attackRamp.end(), 1.0f);
+        requiredPos = 0;
+        rampPos = 0;
+        rampSum = (double) attackRamp.size();
     }
 
     float process (juce::AudioBuffer<float>& buffer, float ceilingDb)
@@ -421,9 +428,22 @@ public:
             const auto delayedR = lookahead[1].read ((float) lookaheadSamples);
 
             const auto peak = juce::jmax (std::abs (inL), std::abs (inR));
-            envelope = peak > envelope ? peak : envelope + releaseCoefficient * (peak - envelope);
 
-            const auto targetGain = envelope > ceiling ? ceiling / envelope : 1.0f;
+            // Gain each input sample needs, then the minimum over the lookahead window,
+            // then a boxcar average of those minima. The average of values that are all
+            // <= the gain a sample needs is itself <= it, so the ceiling holds while the
+            // gain eases in over the lookahead instead of stepping.
+            requiredGains[(size_t) requiredPos] = peak > ceiling ? ceiling / peak : 1.0f;
+            requiredPos = (requiredPos + 1) % (int) requiredGains.size();
+
+            float windowMin = 1.0f;
+            for (const auto g : requiredGains)
+                windowMin = juce::jmin (windowMin, g);
+
+            rampSum += (double) windowMin - (double) attackRamp[(size_t) rampPos];
+            attackRamp[(size_t) rampPos] = windowMin;
+            rampPos = (rampPos + 1) % (int) attackRamp.size();
+            const auto targetGain = juce::jmin (windowMin, (float) (rampSum / (double) attackRamp.size()));
 
             if (targetGain < gain)
                 gain = targetGain;
@@ -448,6 +468,11 @@ private:
     float envelope = 0.0f;
     float gain = 1.0f;
     float maxGainReductionDb = 0.0f;
+    std::vector<float> requiredGains;
+    std::vector<float> attackRamp;
+    int requiredPos = 0;
+    int rampPos = 0;
+    double rampSum = 0.0;
 };
 
 /** Sliding-window K-weighted loudness meter. */
