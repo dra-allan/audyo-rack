@@ -13,9 +13,15 @@ wired in.
 - `Source/Drench/Suite/SuiteParams.h`: param structs for the six modules.
 - `Source/Drench/Suite/DrenchEq.h`: `EqModule`, written, untested.
 - `Source/Drench/Suite/DrenchComp.h`: `CompModule`, written, untested.
+- `Source/Drench/Suite/DrenchGate.h`: `GateModule`, written, untested.
+- `Source/Drench/Suite/DrenchTransient.h`: `TransientModule`, written, untested.
+- `Source/Drench/Suite/DrenchInput.h`: `InputModule`, written, untested.
+- `Source/Drench/Suite/DrenchDeEsser.h`: `DeEsserModule`, written, untested.
 
-Still to write: gate, transient shaper, input stage, de-esser, and the HTML
-module definitions for all six.
+Still to write: the HTML module definitions for all six modules.
+
+Suggested chain order for a channel strip: input, gate, eq, comp, de-esser,
+transient, then the existing creative modules, then output last.
 
 ## Order of work
 
