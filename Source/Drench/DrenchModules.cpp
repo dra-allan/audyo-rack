@@ -265,8 +265,12 @@ void SpaceModule::process (juce::AudioBuffer<float>& buffer, const SpaceParams& 
     {
         const auto m = wetMix.getNextValue();
         const auto dryGain = 1.0f - m * 0.55f;
-        left[i] = left[i] * dryGain + (sendL[i] + reverbScratch.getReadPointer (1)[i] * 0.55f) * m;
-        right[i] = right[i] * dryGain + (sendR[i] + reverbScratch.getReadPointer (0)[i] * 0.55f) * m;
+        const auto dryL = left[i];
+        const auto dryR = right[i];
+        left[i] = dryL * dryGain + (sendL[i] + reverbScratch.getReadPointer (1)[i] * 0.55f) * m;
+
+        if (numChannels > 1)
+            right[i] = dryR * dryGain + (sendR[i] + reverbScratch.getReadPointer (0)[i] * 0.55f) * m;
     }
 }
 
@@ -656,7 +660,8 @@ void GlueCompModule::process (juce::AudioBuffer<float>& buffer, const GlueCompPa
 
         const auto gain = dsp::dbToGain (-reductionDb + params.makeup);
         left[i] *= gain;
-        right[i] *= gain;
+        if (numChannels > 1)
+            right[i] *= gain;
     }
 }
 
@@ -713,8 +718,10 @@ void PumpModule::process (juce::AudioBuffer<float>& buffer, const PumpParams& pa
         const auto gain = 1.0f - depth * (1.0f - duckEnv);
         const auto wet = mix.getNextValue();
 
-        left[i] *= 1.0f - wet + wet * gain;
-        right[i] *= 1.0f - wet + wet * gain;
+        const auto pumpGain = 1.0f - wet + wet * gain;
+        left[i] *= pumpGain;
+        if (numChannels > 1)
+            right[i] *= pumpGain;
     }
 }
 
@@ -867,8 +874,12 @@ void AutoPanModule::process (juce::AudioBuffer<float>& buffer, const AutoPanPara
 
         const auto gL = leftGain.getNextValue();
         const auto gR = rightGain.getNextValue();
-        left[i] *= gL;
-        right[i] *= gR;
+        // Panning a mono signal is meaningless; leave it untouched instead of applying gL * gR.
+        if (numChannels > 1)
+        {
+            left[i] *= gL;
+            right[i] *= gR;
+        }
     }
 }
 
