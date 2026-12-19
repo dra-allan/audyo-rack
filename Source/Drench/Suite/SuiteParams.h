@@ -128,4 +128,15 @@ struct MultibandParams
     std::array<float, 4> gainDb { 0.0f, 0.0f, 0.0f, 0.0f };
     float attackMs = 10.0f, releaseMs = 150.0f, mixPct = 100.0f;
 };
+
+
+struct ResonanceParams
+{
+    bool enabled = true;
+    float depth = 40.0f;
+    float focusLow = 250.0f;
+    float focusHigh = 9000.0f;
+    float speedMs = 80.0f;
+    float mixPct = 100.0f;
+};
 } // namespace drench

@@ -486,6 +486,10 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
             if (params.multiband.enabled)
                 multibandModule.process (buffer, params.multiband);
             break;
+        case 20:
+            if (params.resonance.enabled)
+                resonanceModule.process (buffer, params.resonance);
+            break;
         default: break;
     }
 }

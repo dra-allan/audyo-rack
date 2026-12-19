@@ -256,6 +256,14 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("multiband.release", "RELEASE", "ms", 10.0f, 2000.0f, 150.0f, true, 0);
     addFloat ("multiband.mix", "MIX", "%", 0.0f, 100.0f, 100.0f, false, 0);
 
+    // Resonance (Silk Vocal)
+    addBool ("resonance.enabled", "Resonance Active", true);
+    addFloat ("resonance.depth", "DEPTH", "%", 0.0f, 100.0f, 40.0f, false, 0);
+    addFloat ("resonance.low", "LOW", "Hz", 50.0f, 2000.0f, 250.0f, true, 0);
+    addFloat ("resonance.high", "HIGH", "Hz", 2000.0f, 16000.0f, 9000.0f, true, 0);
+    addFloat ("resonance.speed", "SPEED", "ms", 5.0f, 500.0f, 80.0f, true, 0);
+    addFloat ("resonance.mix", "MIX", "%", 0.0f, 100.0f, 100.0f, false, 0);
+
     return p;
 }
 
@@ -267,8 +275,9 @@ const juce::StringArray& moduleIds()
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
         "input", "eq", "comp", "gate", "transient", "deEsser",
-        "rider", "spacer", "multiband"
+        "rider", "spacer", "multiband", "resonance"
     };
+    return ids;
     return ids;
     return ids;
     return ids;

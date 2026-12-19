@@ -83,6 +83,7 @@ private:
     RiderModule riderModule;
     SpacerModule spacerModule;
     MultibandModule multibandModule;
+    ResonanceModule resonanceModule;
 
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;

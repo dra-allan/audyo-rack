@@ -299,6 +299,13 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.multiband.releaseMs = f ("multiband.release");
     s.multiband.mixPct = f ("multiband.mix");
 
+    s.resonance.enabled = b ("resonance.enabled");
+    s.resonance.depth = f ("resonance.depth");
+    s.resonance.focusLow = f ("resonance.low");
+    s.resonance.focusHigh = f ("resonance.high");
+    s.resonance.speedMs = f ("resonance.speed");
+    s.resonance.mixPct = f ("resonance.mix");
+
     return s;
 }
 

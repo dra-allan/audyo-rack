@@ -120,6 +120,7 @@ void disableAll (drench::DrenchParamState& state)
     state.rider.enabled = false;
     state.spacer.enabled = false;
     state.multiband.enabled = false;
+    state.resonance.enabled = false;
 }
 
 drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, bool valid = true)
@@ -136,7 +137,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 186, "manifest has 186 parameters");
+    check ((int) specs.size() == 192, "manifest has 192 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -147,8 +148,8 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 186, "APVTS has 186 parameters");
-    check (drench::moduleIds().size() == 20, "manifest has 20 module ids");
+    check (processor.getParameters().size() == 192, "APVTS has 192 parameters");
+    check (drench::moduleIds().size() == 21, "manifest has 21 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
     check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
@@ -187,6 +188,12 @@ void testParameterManifest()
     checkClose ((double) processor.getParameterValueForUI ("multiband.th1"), -20.0, 0.001, "multiband.th1 defaults to -20");
     checkClose ((double) processor.getParameterValueForUI ("multiband.ra1"), 2.0, 0.001, "multiband.ra1 defaults to 2");
     checkClose ((double) processor.getParameterValueForUI ("multiband.g1"), 0.0, 0.001, "multiband.g1 defaults to 0");
+    check ((bool) processor.getParameterValueForUI ("resonance.enabled"), "resonance.enabled defaults to true");
+    checkClose ((double) processor.getParameterValueForUI ("resonance.depth"), 40.0, 0.001, "resonance.depth defaults to 40");
+    checkClose ((double) processor.getParameterValueForUI ("resonance.low"), 250.0, 0.001, "resonance.low defaults to 250");
+    checkClose ((double) processor.getParameterValueForUI ("resonance.high"), 9000.0, 0.001, "resonance.high defaults to 9000");
+    checkClose ((double) processor.getParameterValueForUI ("resonance.speed"), 80.0, 0.001, "resonance.speed defaults to 80");
+    checkClose ((double) processor.getParameterValueForUI ("resonance.mix"), 100.0, 0.001, "resonance.mix defaults to 100");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");
