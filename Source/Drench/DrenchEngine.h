@@ -92,6 +92,36 @@ private:
     TargetDetector spaceTargetDetector;
     TargetDetector tapeDriveTargetDetector;
     TargetDetector glueCompTargetDetector;
+    TargetDetector toneTargetDetector;
+    TargetDetector eqTargetDetector;
+    TargetDetector compTargetDetector;
+    TargetDetector gateTargetDetector;
+    TargetDetector transientTargetDetector;
+    TargetDetector deEsserTargetDetector;
+
+    // Focus filter bank (placeholder)
+    struct FocusSplitter
+    {
+        void prepare (double /*sampleRate*/, int /*maxBlock*/) {}
+        void setFrequencies (float /*lowHz*/, float /*highHz*/) {}
+        void split (juce::AudioBuffer<float>& buffer, juce::AudioBuffer<float>& low, juce::AudioBuffer<float>& mid, juce::AudioBuffer<float>& high, juce::AudioBuffer<float>& /*temp*/)
+        {
+            low.clear();
+            high.clear();
+            mid = buffer;
+        }
+        void merge (juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& low, const juce::AudioBuffer<float>& mid, const juce::AudioBuffer<float>& high)
+        {
+            buffer = mid;
+            buffer.addFrom (0, 0, low, 0, 0, low.getNumSamples(), 1.0f);
+            buffer.addFrom (1, 0, low, 0, 0, low.getNumSamples(), 1.0f);
+            buffer.addFrom (0, 0, high, 0, 0, high.getNumSamples(), 1.0f);
+            buffer.addFrom (1, 0, high, 0, 0, high.getNumSamples(), 1.0f);
+        }
+    };
+    FocusSplitter focusSplitter;
+    juce::AudioBuffer<float> focusLow, focusMid, focusHigh, focusTemp;
+
     juce::AudioBuffer<float> targetWeight;
     juce::AudioBuffer<float> targetRemainder;
     dsp::LoudnessMeter loudness;

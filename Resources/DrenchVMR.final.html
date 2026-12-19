@@ -401,6 +401,12 @@
     .theme-pump { --p-top: #1d4e50; --p-mid: #14383a; --p-bot: #0e2627; --p-text: #ebf7f7; --p-dim: #a8d9dc; --p-line: rgba(130, 220, 225, 0.22); --p-accent: #2dd4bf; }
     .theme-lofi { --p-top: #504b34; --p-mid: #383524; --p-bot: #252317; --p-text: #f5f0df; --p-dim: #d4cca9; --p-line: rgba(240, 225, 170, 0.22); --p-accent: #f59e0b; }
     .theme-autopan { --p-top: #383e48; --p-mid: #272c34; --p-bot: #1b1e24; --p-text: #f3efe6; --p-dim: #c3c9d3; --p-line: rgba(255, 200, 110, 0.22); --p-accent: #f59e0b; }
+    .theme-input { --p-top: #2f3a2f; --p-mid: #222a22; --p-bot: #151a15; --p-text: #f1f7ee; --p-dim: #c4d4bf; --p-line: rgba(190, 235, 180, 0.2); --p-accent: #84cc16; }
+    .theme-eq { --p-top: #2f3a55; --p-mid: #222a3d; --p-bot: #151a27; --p-text: #f3f6ff; --p-dim: #c6d2ea; --p-line: rgba(170, 195, 255, 0.22); --p-accent: #60a5fa; }
+    .theme-comp { --p-top: #4b3b2a; --p-mid: #33291e; --p-bot: #1f1812; --p-text: #fbf3e8; --p-dim: #dfcbb4; --p-line: rgba(255, 215, 170, 0.2); --p-accent: #fb923c; }
+    .theme-gate { --p-top: #3a3547; --p-mid: #292534; --p-bot: #19161f; --p-text: #f5f1fb; --p-dim: #d1c7df; --p-line: rgba(210, 190, 255, 0.2); --p-accent: #c084fc; }
+    .theme-transient { --p-top: #2d4448; --p-mid: #203134; --p-bot: #141f21; --p-text: #eff9fa; --p-dim: #bfd9dd; --p-line: rgba(160, 235, 245, 0.2); --p-accent: #22d3ee; }
+    .theme-deesser { --p-top: #49383d; --p-mid: #33272b; --p-bot: #1f171a; --p-text: #fcf1f4; --p-dim: #dec6ce; --p-line: rgba(255, 190, 210, 0.2); --p-accent: #fb7185; }
 
     .slot-footer {
       height: 22px; padding: 0 6px;
@@ -444,6 +450,8 @@
     .section-divider::before, .section-divider::after { content: ''; flex: 1; height: 1px; background: var(--p-line); }
 
     .knob-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 2px; width: 100%; justify-items: center; }
+    .knob-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 1px; width: 100%; justify-items: center; }
+    .knob-trio .knob-wrap.small { width: 42px; height: 42px; }
 
     .jewel {
       width: 7px; height: 7px; border-radius: 50%;
@@ -692,11 +700,12 @@
     const MODULES = {
       tone: {
         id: 'tone', name: 'TONE', cat: 'EQ', theme: 'theme-tone', cap: 'silver', knobStyle: 'marconi', knobBody: 'charcoal', arcColor: '#38bdf8', led: 'cyan-on', core: true, sub: 'FG-N FILTER',
-        defaults: { enabled: true, lowCut: 55, highCut: 16500, slope: 24, tilt: 0 },
+        defaults: { enabled: true, lowCut: 55, highCut: 16500, slope: 24, tilt: 0, target: 0 },
         params: {
           lowCut: { label: 'LOW CUT', min: 20, max: 500, scale: 'log', unit: 'Hz', def: 55 },
           highCut: { label: 'HIGH CUT', min: 1000, max: 20000, scale: 'log', unit: 'Hz', def: 16500 },
-          tilt: { label: 'AIR / TILT', min: -6, max: 6, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 }
+          tilt: { label: 'AIR / TILT', min: -6, max: 6, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
         }
       },
       movement: {
@@ -795,6 +804,94 @@
           phase: { label: 'PHASE', min: 0, max: 180, scale: 'lin', unit: '°', def: 180 },
           smooth: { label: 'SMOOTH', min: 0, max: 100, scale: 'lin', unit: '%', def: 45 }
         }
+      },
+      input: {
+        id: 'input', name: 'INPUT', cat: 'Strip', theme: 'theme-input', cap: 'silver', knobStyle: 'ssl', knobBody: 'charcoal', arcColor: '#84cc16', led: 'green-on', core: false, sub: 'GAIN / POLARITY',
+        defaults: { enabled: true, gain: 0, polarity: false, pan: 0, mono: false },
+        params: {
+          gain: { label: 'GAIN', min: -24, max: 24, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          pan: { label: 'PAN', min: -100, max: 100, scale: 'lin', unit: 'L/R', def: 0, center: 0 }
+        }
+      },
+      eq: {
+        id: 'eq', name: 'EQ', cat: 'EQ', theme: 'theme-eq', cap: 'silver', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#60a5fa', led: 'cyan-on', core: false, sub: '6-BAND PARAMETRIC',
+        defaults: {
+          enabled: true, outGain: 0,
+          hpOn: false, hpFreq: 30, hpSlope: 12,
+          lsOn: true, lsFreq: 100, lsGain: 0, lsQ: 0.71,
+          b1On: true, b1Freq: 400, b1Gain: 0, b1Q: 1.0,
+          b2On: true, b2Freq: 3000, b2Gain: 0, b2Q: 1.0,
+          hsOn: true, hsFreq: 8000, hsGain: 0, hsQ: 0.71,
+          lpOn: false, lpFreq: 18000, lpSlope: 12, target: 0
+        },
+        params: {
+          outGain: { label: 'OUTPUT', min: -12, max: 12, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          hpFreq: { label: 'HP FREQ', min: 20, max: 1000, scale: 'log', unit: 'Hz', def: 30 },
+          lsFreq: { label: 'LS FREQ', min: 20, max: 1000, scale: 'log', unit: 'Hz', def: 100 },
+          lsGain: { label: 'LS GAIN', min: -18, max: 18, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          lsQ: { label: 'LS Q', min: 0.3, max: 2, scale: 'lin', unit: '', def: 0.71, dec: 2 },
+          b1Freq: { label: 'B1 FREQ', min: 40, max: 8000, scale: 'log', unit: 'Hz', def: 400 },
+          b1Gain: { label: 'B1 GAIN', min: -18, max: 18, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          b1Q: { label: 'B1 Q', min: 0.1, max: 10, scale: 'log', unit: '', def: 1.0, dec: 2 },
+          b2Freq: { label: 'B2 FREQ', min: 200, max: 16000, scale: 'log', unit: 'Hz', def: 3000 },
+          b2Gain: { label: 'B2 GAIN', min: -18, max: 18, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          b2Q: { label: 'B2 Q', min: 0.1, max: 10, scale: 'log', unit: '', def: 1.0, dec: 2 },
+          hsFreq: { label: 'HS FREQ', min: 1000, max: 20000, scale: 'log', unit: 'Hz', def: 8000 },
+          hsGain: { label: 'HS GAIN', min: -18, max: 18, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          hsQ: { label: 'HS Q', min: 0.3, max: 2, scale: 'lin', unit: '', def: 0.71, dec: 2 },
+          lpFreq: { label: 'LP FREQ', min: 1000, max: 20000, scale: 'log', unit: 'Hz', def: 18000 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
+        }
+      },
+      comp: {
+        id: 'comp', name: 'COMP', cat: 'Dyn', theme: 'theme-comp', cap: 'brass', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#fb923c', led: 'amber-on', core: false, sub: 'PEAK / RMS',
+        defaults: { enabled: true, thresh: -18, ratio: 4, attack: 10, release: 120, knee: 6, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 0, target: 0 },
+        params: {
+          thresh: { label: 'THRESH', min: -60, max: 0, scale: 'lin', unit: 'dB', def: -18, dec: 1 },
+          ratio: { label: 'RATIO', min: 1, max: 20, scale: 'log', unit: ':1', def: 4, dec: 1 },
+          attack: { label: 'ATTACK', min: 0.1, max: 100, scale: 'log', unit: 'ms', def: 10, dec: 1 },
+          release: { label: 'RELEASE', min: 5, max: 2000, scale: 'log', unit: 'ms', def: 120 },
+          knee: { label: 'KNEE', min: 0, max: 24, scale: 'lin', unit: 'dB', def: 6, dec: 1 },
+          scHpf: { label: 'SC HPF', min: 20, max: 500, scale: 'log', unit: 'Hz', def: 20 },
+          mix: { label: 'MIX', min: 0, max: 100, scale: 'lin', unit: '%', def: 100 },
+          makeup: { label: 'MAKEUP', min: -12, max: 24, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
+        }
+      },
+      gate: {
+        id: 'gate', name: 'GATE', cat: 'Dyn', theme: 'theme-gate', cap: 'silver', knobStyle: 'bakelite', knobBody: 'charcoal', arcColor: '#c084fc', led: 'violet-on', core: false, sub: 'EXPANDER / GATE',
+        defaults: { enabled: true, thresh: -45, range: -60, attack: 0.5, hold: 50, release: 150, scHpf: 20, target: 0 },
+        params: {
+          thresh: { label: 'THRESH', min: -80, max: 0, scale: 'lin', unit: 'dB', def: -45, dec: 1 },
+          range: { label: 'RANGE', min: -80, max: 0, scale: 'lin', unit: 'dB', def: -60, dec: 1 },
+          attack: { label: 'ATTACK', min: 0.05, max: 50, scale: 'log', unit: 'ms', def: 0.5, dec: 2 },
+          hold: { label: 'HOLD', min: 0, max: 500, scale: 'lin', unit: 'ms', def: 50 },
+          release: { label: 'RELEASE', min: 5, max: 2000, scale: 'log', unit: 'ms', def: 150 },
+          scHpf: { label: 'SC HPF', min: 20, max: 2000, scale: 'log', unit: 'Hz', def: 20 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
+        }
+      },
+      transient: {
+        id: 'transient', name: 'TRANSIENT', cat: 'Dyn', theme: 'theme-transient', cap: 'teal', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#22d3ee', led: 'teal-on', core: false, sub: 'ATTACK / SUSTAIN',
+        defaults: { enabled: true, attack: 0, sustain: 0, target: 0 },
+        params: {
+          attack: { label: 'ATTACK', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0 },
+          sustain: { label: 'SUSTAIN', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
+        }
+      },
+      deEsser: {
+        id: 'deEsser', name: 'DE-ESSER', cat: 'Dyn', theme: 'theme-deesser', cap: 'pink', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#fb7185', led: 'pink-on', core: false, sub: 'SIBILANCE',
+        defaults: { enabled: true, thresh: -30, freq: 6500, ratio: 4, attack: 1, release: 60, mix: 100, target: 0 },
+        params: {
+          thresh: { label: 'THRESH', min: -60, max: 0, scale: 'lin', unit: 'dB', def: -30, dec: 1 },
+          freq: { label: 'FREQ', min: 2000, max: 12000, scale: 'log', unit: 'Hz', def: 6500 },
+          ratio: { label: 'RATIO', min: 1, max: 10, scale: 'log', unit: ':1', def: 4, dec: 1 },
+          attack: { label: 'ATTACK', min: 0.1, max: 20, scale: 'log', unit: 'ms', def: 1, dec: 1 },
+          release: { label: 'RELEASE', min: 5, max: 500, scale: 'log', unit: 'ms', def: 60 },
+          mix: { label: 'MIX', min: 0, max: 100, scale: 'lin', unit: '%', def: 100 },
+          target: { label: 'TARGET', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0, dec: 0 }
+        }
       }
     };
 
@@ -803,9 +900,14 @@
       'tone.tilt': 0, 'movement.mix': 0, 'space.mix': 0, 'width.width': 100,
       'underwater.depth': 0, 'tapeDrive.drive': 0, 'glueComp.thresh': 0,
       'glueComp.makeup': 0, 'pump.depth': 0, 'lofiDrift.wobble': 0,
-      'lofiDrift.noise': 0, 'lofiDrift.bitCrush': 16, 'autoPan.depth': 0
+      'lofiDrift.noise': 0, 'lofiDrift.bitCrush': 16, 'autoPan.depth': 0,
+      'input.gain': 0, 'eq.outGain': 0, 'eq.lsGain': 0, 'eq.b1Gain': 0,
+      'eq.b2Gain': 0, 'eq.hsGain': 0, 'comp.thresh': 0, 'comp.ratio': 1,
+      'comp.makeup': 0, 'comp.mix': 0, 'gate.thresh': 0, 'gate.range': 0,
+      'transient.attack': 0, 'transient.sustain': 0, 'deEsser.thresh': 0,
+      'deEsser.ratio': 1, 'deEsser.mix': 0
     };
-    const CATS = ['All', 'EQ', 'Dyn', 'Mod', 'Space', 'Out'];
+    const CATS = ['All', 'Strip', 'EQ', 'Dyn', 'Mod', 'Space', 'Out'];
     let activeCat = 'All';
     let searchTerm = '';
 
@@ -887,6 +989,85 @@
           space: { enabled: true, mix: 22, reverbType: 'ROOM', delaySync: '1/8', feedback: 18, decay: 1.1, preDelay: 12 },
           width: { enabled: true, width: 112, monoMaker: 140, msBal: 0, pan: 0 },
           output: { enabled: true, trim: 0.5, softClip: true, masterMix: 100, monoCheck: false }
+        }
+      },
+      {
+        name: 'Kick Tight', isFactory: true, bpm: 124,
+        order: ['input', 'gate', 'eq', 'comp', 'transient', 'tapeDrive', 'output'],
+        modules: {
+          input: { enabled: true, gain: 0, polarity: false, pan: 0, mono: false },
+          gate: { enabled: true, thresh: -50, range: -60, attack: 0.2, hold: 25, release: 120, scHpf: 40 },
+          eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 28, hpSlope: 24, lsOn: true, lsFreq: 90, lsGain: 3, lsQ: 0.71, b1On: true, b1Freq: 70, b1Gain: 2, b1Q: 1.0, b2On: true, b2Freq: 450, b2Gain: -3, b2Q: 1.2, hsOn: true, hsFreq: 7000, hsGain: 1, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
+          comp: { enabled: true, thresh: -12, ratio: 4, attack: 15, release: 80, knee: 4, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 2 },
+          transient: { enabled: true, attack: 25, sustain: -15 },
+          tapeDrive: { enabled: true, drive: 22, tone: 58, speed: '15', trim: 0, target: 0 },
+          output: { enabled: true, trim: 0, softClip: true, masterMix: 100, monoCheck: false }
+        }
+      },
+      {
+        name: 'Snare Crack', isFactory: true, bpm: 124,
+        order: ['input', 'gate', 'eq', 'comp', 'transient', 'deEsser', 'space', 'output'],
+        modules: {
+          input: { enabled: true, gain: 2, polarity: false, pan: 0, mono: false },
+          gate: { enabled: true, thresh: -45, range: -60, attack: 0.1, hold: 30, release: 140, scHpf: 80 },
+          eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 100, hpSlope: 24, lsOn: true, lsFreq: 180, lsGain: 1, lsQ: 0.71, b1On: true, b1Freq: 200, b1Gain: 2, b1Q: 1.0, b2On: true, b2Freq: 3500, b2Gain: 1.5, b2Q: 1.1, hsOn: true, hsFreq: 9000, hsGain: 2, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
+          comp: { enabled: true, thresh: -14, ratio: 4, attack: 5, release: 90, knee: 4, scHpf: 60, mix: 100, detect: 'PEAK', makeup: 2 },
+          transient: { enabled: true, attack: 30, sustain: -10 },
+          deEsser: { enabled: true, thresh: -28, freq: 6000, ratio: 4, attack: 0.5, release: 50, mix: 80 },
+          space: { enabled: true, mix: 18, reverbType: 'PLATE', delaySync: '1/8', feedback: 20, decay: 1.8, preDelay: 18, target: 0 },
+          output: { enabled: true, trim: 0, softClip: true, masterMix: 100, monoCheck: false }
+        }
+      },
+      {
+        name: 'Bass Round', isFactory: true, bpm: 118,
+        order: ['input', 'eq', 'comp', 'tapeDrive', 'underwater', 'output'],
+        modules: {
+          input: { enabled: true, gain: 0, polarity: false, pan: 0, mono: true },
+          eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 40, hpSlope: 24, lsOn: true, lsFreq: 80, lsGain: 2, lsQ: 0.71, b1On: true, b1Freq: 120, b1Gain: 1, b1Q: 1.0, b2On: true, b2Freq: 800, b2Gain: -2, b2Q: 1.2, hsOn: true, hsFreq: 6000, hsGain: -1, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
+          comp: { enabled: true, thresh: -16, ratio: 4, attack: 20, release: 140, knee: 6, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 2 },
+          tapeDrive: { enabled: true, drive: 30, tone: 45, speed: '15', trim: 0, target: 0 },
+          underwater: { enabled: true, depth: 20, sweep: 0, res: 20, drive: 0, curve: 'Log' },
+          output: { enabled: true, trim: 0, softClip: true, masterMix: 100, monoCheck: false }
+        }
+      },
+      {
+        name: 'Vocal Clear', isFactory: true, bpm: 102,
+        order: ['input', 'eq', 'comp', 'deEsser', 'transient', 'space', 'output'],
+        modules: {
+          input: { enabled: true, gain: 3, polarity: false, pan: 0, mono: false },
+          eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 80, hpSlope: 24, lsOn: true, lsFreq: 250, lsGain: -1, lsQ: 0.71, b1On: true, b1Freq: 800, b1Gain: -2, b1Q: 1.2, b2On: true, b2Freq: 3500, b2Gain: 2, b2Q: 1.0, hsOn: true, hsFreq: 10000, hsGain: 1.5, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
+          comp: { enabled: true, thresh: -20, ratio: 3, attack: 10, release: 100, knee: 8, scHpf: 120, mix: 100, detect: 'RMS', makeup: 2 },
+          deEsser: { enabled: true, thresh: -32, freq: 6800, ratio: 5, attack: 0.5, release: 50, mix: 100 },
+          transient: { enabled: true, attack: 10, sustain: -5 },
+          space: { enabled: true, mix: 18, reverbType: 'PLATE', delaySync: '1/4', feedback: 26, decay: 2.4, preDelay: 28, target: 0 },
+          output: { enabled: true, trim: 0, softClip: true, masterMix: 100, monoCheck: false }
+        }
+      },
+      {
+        name: 'Drum Bus Glue', isFactory: true, bpm: 122,
+        order: ['input', 'eq', 'comp', 'glueComp', 'transient', 'tapeDrive', 'width', 'output'],
+        modules: {
+          input: { enabled: true, gain: 0, polarity: false, pan: 0, mono: false },
+          eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 30, hpSlope: 12, lsOn: true, lsFreq: 100, lsGain: 1, lsQ: 0.71, b1On: true, b1Freq: 250, b1Gain: -1, b1Q: 1.0, b2On: true, b2Freq: 4000, b2Gain: 1, b2Q: 1.0, hsOn: true, hsFreq: 10000, hsGain: 1, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
+          comp: { enabled: true, thresh: -18, ratio: 2, attack: 20, release: 120, knee: 6, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 2 },
+          glueComp: { enabled: true, thresh: -16, ratio: '4:1', attack: 14, release: 120, makeup: 2.5, target: 0 },
+          transient: { enabled: true, attack: 15, sustain: -10 },
+          tapeDrive: { enabled: true, drive: 18, tone: 50, speed: '15', trim: 0, target: 0 },
+          width: { enabled: true, width: 118, monoMaker: 110, msBal: 0, pan: 0 },
+          output: { enabled: true, trim: 0, softClip: true, masterMix: 100, monoCheck: false }
+        }
+      },
+      {
+        name: 'Mix Bus Polish', isFactory: true, bpm: 120,
+        order: ['input', 'eq', 'comp', 'glueComp', 'width', 'space', 'output'],
+        modules: {
+          input: { enabled: true, gain: 0, polarity: false, pan: 0, mono: false },
+          eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 25, hpSlope: 12, lsOn: true, lsFreq: 100, lsGain: 0.5, lsQ: 0.71, b1On: true, b1Freq: 300, b1Gain: -0.5, b1Q: 1.0, b2On: true, b2Freq: 2500, b2Gain: 0.8, b2Q: 1.0, hsOn: true, hsFreq: 9000, hsGain: 1, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
+          comp: { enabled: true, thresh: -20, ratio: 2, attack: 30, release: 150, knee: 8, scHpf: 40, mix: 100, detect: 'RMS', makeup: 1 },
+          glueComp: { enabled: true, thresh: -14, ratio: '2:1', attack: 14, release: 120, makeup: 1.5, target: 0 },
+          width: { enabled: true, width: 112, monoMaker: 120, msBal: 0, pan: 0 },
+          space: { enabled: true, mix: 10, reverbType: 'PLATE', delaySync: '1/8', feedback: 18, decay: 1.4, preDelay: 18, target: 0 },
+          output: { enabled: true, trim: 0, softClip: true, masterMix: 100, monoCheck: false }
         }
       }
     ];
@@ -1032,6 +1213,9 @@
       if (def.unit === 'bit') return Math.round(val) + 'b';
       if (def.unit === '°') return Math.round(val) + '°';
       if (def.unit === 'L/R') return Math.abs(val) < 1 ? 'C' : (val < 0 ? 'L' : 'R') + Math.round(Math.abs(val));
+      if (def.unit === ':1') return val.toFixed(def.dec ?? 1) + ':1';
+      if (!def.unit) return val.toFixed(def.dec ?? 1);
+      if (def.unit !== '%') return val.toFixed(def.dec ?? 0) + def.unit;
       return Math.round(val) + '%';
     }
 
@@ -1117,6 +1301,13 @@
       return wrap;
     }
 
+    function makeKnobGroup(className, children) {
+      const row = document.createElement('div');
+      row.className = className;
+      children.forEach(child => row.appendChild(child));
+      return row;
+    }
+
     function makeKnob(modId, key, small = false) {
       const mod = MODULES[modId];
       const def = mod.params[key];
@@ -1168,7 +1359,7 @@
       }
 
       const uid = `k_${modId}_${key}_${Math.random().toString(36).slice(2, 6)}`;
-      const capType = def.cap || mod.cap;
+      const capType = def.cap || (mod && mod.cap) || 'silver';
       let capStops = `<stop offset="0%" stop-color="#f4f4f5"/><stop offset="55%" stop-color="#a1a1aa"/><stop offset="100%" stop-color="#484b52"/>`;
       if (capType === 'brass') capStops = `<stop offset="0%" stop-color="#faecc0"/><stop offset="48%" stop-color="#c99b44"/><stop offset="100%" stop-color="#5c4212"/>`;
       else if (capType === 'copper') capStops = `<stop offset="0%" stop-color="#fed7aa"/><stop offset="48%" stop-color="#d97736"/><stop offset="100%" stop-color="#6c2a0c"/>`;
@@ -1500,6 +1691,13 @@
           tb.innerHTML = `<div class="oled-screen"><canvas id="toneCanvas"></canvas><div class="oled-lbl l mono">EQ</div><div class="oled-lbl r mono">20-20k</div></div>`;
           toneCanvas = tb.querySelector('#toneCanvas'); body.appendChild(tb);
           body.appendChild(makeKnob('tone', 'lowCut')); body.appendChild(makeKnob('tone', 'highCut'));
+          body.appendChild(makeTargetSlider('tone'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('tone', 'focusEnabled', 'FOCUS ON'));
+          const f1 = document.createElement('div'); f1.className = 'knob-pair';
+          f1.appendChild(makeKnob('tone', 'focusLow', true));
+          f1.appendChild(makeKnob('tone', 'focusHigh', true));
+          body.appendChild(f1);
           body.appendChild(makeDivider('SLOPE')); body.appendChild(makeSeg('tone', 'slope', [12, 24, 36], ['12dB', '24dB', '36dB'], 3));
           body.appendChild(makeDivider('TRIM')); body.appendChild(makeKnob('tone', 'tilt', true));
         } else if (modId === 'movement') {
@@ -1511,6 +1709,12 @@
         } else if (modId === 'space') {
           body.appendChild(makeKnob('space', 'mix'));
           body.appendChild(makeTargetSlider('space'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('space', 'focusEnabled', 'FOCUS ON'));
+          const f2 = document.createElement('div'); f2.className = 'knob-pair';
+          f2.appendChild(makeKnob('space', 'focusLow', true));
+          f2.appendChild(makeKnob('space', 'focusHigh', true));
+          body.appendChild(f2);
           body.appendChild(makeDivider('REVERB TYPE'));
           body.appendChild(makeSeg('space', 'reverbType', ['HALL', 'PLATE', 'ROOM'], ['HALL', 'PLATE', 'ROOM'], 3));
           body.appendChild(makeSeg('space', 'reverbType', ['SHIMMER', 'SPRING'], ['SHIMMER', 'SPRING'], 2));
@@ -1587,11 +1791,23 @@
         } else if (modId === 'tapeDrive') {
           body.appendChild(makeKnob('tapeDrive', 'drive'));
           body.appendChild(makeTargetSlider('tapeDrive'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('tapeDrive', 'focusEnabled', 'FOCUS ON'));
+          const f3 = document.createElement('div'); f3.className = 'knob-pair';
+          f3.appendChild(makeKnob('tapeDrive', 'focusLow', true));
+          f3.appendChild(makeKnob('tapeDrive', 'focusHigh', true));
+          body.appendChild(f3);
           body.appendChild(makeDivider('SPEED (IPS)')); body.appendChild(makeSeg('tapeDrive', 'speed', ['7.5', '15', '30'], null, 3));
           body.appendChild(makeDivider('FINE TUNE')); body.appendChild(makeKnob('tapeDrive', 'tone', true)); body.appendChild(makeKnob('tapeDrive', 'trim', true));
         } else if (modId === 'glueComp') {
           body.appendChild(makeKnob('glueComp', 'thresh'));
           body.appendChild(makeTargetSlider('glueComp'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('glueComp', 'focusEnabled', 'FOCUS ON'));
+          const f4 = document.createElement('div'); f4.className = 'knob-pair';
+          f4.appendChild(makeKnob('glueComp', 'focusLow', true));
+          f4.appendChild(makeKnob('glueComp', 'focusHigh', true));
+          body.appendChild(f4);
           body.appendChild(makeDivider('RATIO')); body.appendChild(makeSeg('glueComp', 'ratio', ['2:1', '4:1', '10:1'], null, 3));
           body.appendChild(makeDivider('FINE TUNE'));
           const p = document.createElement('div'); p.className = 'knob-pair';
@@ -1610,6 +1826,95 @@
           body.appendChild(makeKnob('autoPan', 'depth'));
           body.appendChild(makeDivider('RATE')); body.appendChild(makeSeg('autoPan', 'rate', ['1/8', '1/4', '1/2', '1B'], ['1/8', '1/4', '1/2', '1B'], 4));
           body.appendChild(makeDivider('FINE TUNE')); body.appendChild(makeKnob('autoPan', 'phase', true)); body.appendChild(makeKnob('autoPan', 'smooth', true));
+        } else if (modId === 'input') {
+          body.appendChild(makeKnob('input', 'gain'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('input', 'pan', true)]));
+          body.appendChild(makeDivider('CHANNEL'));
+          body.appendChild(makeToggle('input', 'polarity', 'INVERT POLARITY'));
+          body.appendChild(makeToggle('input', 'mono', 'MONO SUM'));
+        } else if (modId === 'eq') {
+          body.appendChild(makeKnob('eq', 'outGain'));
+          body.appendChild(makeTargetSlider('eq'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('eq', 'focusEnabled', 'FOCUS ON'));
+          const f5 = document.createElement('div'); f5.className = 'knob-pair';
+          f5.appendChild(makeKnob('eq', 'focusLow', true));
+          f5.appendChild(makeKnob('eq', 'focusHigh', true));
+          body.appendChild(f5);
+          body.appendChild(makeDivider('HIGH-PASS'));
+          body.appendChild(makeToggle('eq', 'hpOn', 'HP ON'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('eq', 'hpFreq', true)]));
+          body.appendChild(makeSeg('eq', 'hpSlope', [12, 24, 36, 48], ['12', '24', '36', '48'], 4));
+          body.appendChild(makeDivider('LOW SHELF'));
+          body.appendChild(makeToggle('eq', 'lsOn', 'LS ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'lsFreq', true), makeKnob('eq', 'lsGain', true), makeKnob('eq', 'lsQ', true)]));
+          body.appendChild(makeDivider('BELL 1'));
+          body.appendChild(makeToggle('eq', 'b1On', 'BELL 1 ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'b1Freq', true), makeKnob('eq', 'b1Gain', true), makeKnob('eq', 'b1Q', true)]));
+          body.appendChild(makeDivider('BELL 2'));
+          body.appendChild(makeToggle('eq', 'b2On', 'BELL 2 ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'b2Freq', true), makeKnob('eq', 'b2Gain', true), makeKnob('eq', 'b2Q', true)]));
+          body.appendChild(makeDivider('HIGH SHELF'));
+          body.appendChild(makeToggle('eq', 'hsOn', 'HS ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'hsFreq', true), makeKnob('eq', 'hsGain', true), makeKnob('eq', 'hsQ', true)]));
+          body.appendChild(makeDivider('LOW-PASS'));
+          body.appendChild(makeToggle('eq', 'lpOn', 'LP ON'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('eq', 'lpFreq', true)]));
+          body.appendChild(makeSeg('eq', 'lpSlope', [12, 24, 36, 48], ['12', '24', '36', '48'], 4));
+        } else if (modId === 'comp') {
+          body.appendChild(makeKnob('comp', 'thresh'));
+          body.appendChild(makeTargetSlider('comp'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('comp', 'focusEnabled', 'FOCUS ON'));
+          const f6 = document.createElement('div'); f6.className = 'knob-pair';
+          f6.appendChild(makeKnob('comp', 'focusLow', true));
+          f6.appendChild(makeKnob('comp', 'focusHigh', true));
+          body.appendChild(f6);
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('comp', 'ratio', false), makeKnob('comp', 'makeup', false)]));
+          body.appendChild(makeDivider('DETECT'));
+          body.appendChild(makeSeg('comp', 'detect', ['PEAK', 'RMS'], ['PEAK', 'RMS'], 2));
+          body.appendChild(makeDivider('TIMING'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('comp', 'attack', true), makeKnob('comp', 'release', true)]));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('comp', 'knee', true), makeKnob('comp', 'scHpf', true)]));
+          body.appendChild(makeKnob('comp', 'mix', true));
+        } else if (modId === 'gate') {
+          body.appendChild(makeKnob('gate', 'thresh'));
+          body.appendChild(makeTargetSlider('gate'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('gate', 'focusEnabled', 'FOCUS ON'));
+          const f7 = document.createElement('div'); f7.className = 'knob-pair';
+          f7.appendChild(makeKnob('gate', 'focusLow', true));
+          f7.appendChild(makeKnob('gate', 'focusHigh', true));
+          body.appendChild(f7);
+          body.appendChild(makeDivider('RANGE'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('gate', 'range', false), makeKnob('gate', 'hold', false)]));
+          body.appendChild(makeDivider('TIMING'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('gate', 'attack', true), makeKnob('gate', 'release', true)]));
+          body.appendChild(makeKnob('gate', 'scHpf', true));
+        } else if (modId === 'transient') {
+          body.appendChild(makeTargetSlider('transient'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('transient', 'focusEnabled', 'FOCUS ON'));
+          const f8 = document.createElement('div'); f8.className = 'knob-pair';
+          f8.appendChild(makeKnob('transient', 'focusLow', true));
+          f8.appendChild(makeKnob('transient', 'focusHigh', true));
+          body.appendChild(f8);
+          body.appendChild(makeDivider('ENVELOPE'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('transient', 'attack', false), makeKnob('transient', 'sustain', false)]));
+          body.appendChild(makeDivider('ATTACK / SUSTAIN'));
+        } else if (modId === 'deEsser') {
+          body.appendChild(makeKnob('deEsser', 'thresh'));
+          body.appendChild(makeTargetSlider('deEsser'));
+          body.appendChild(makeDivider('FOCUS'));
+          body.appendChild(makeToggle('deEsser', 'focusEnabled', 'FOCUS ON'));
+          const f9 = document.createElement('div'); f9.className = 'knob-pair';
+          f9.appendChild(makeKnob('deEsser', 'focusLow', true));
+          f9.appendChild(makeKnob('deEsser', 'focusHigh', true));
+          body.appendChild(f9);
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('deEsser', 'freq', false), makeKnob('deEsser', 'ratio', false)]));
+          body.appendChild(makeDivider('TIMING'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('deEsser', 'attack', true), makeKnob('deEsser', 'release', true)]));
+          body.appendChild(makeKnob('deEsser', 'mix', true));
         }
 
         strip.appendChild(body);

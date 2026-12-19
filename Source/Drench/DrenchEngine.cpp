@@ -96,6 +96,18 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     spaceTargetDetector.prepare (currentSampleRate);
     tapeDriveTargetDetector.prepare (currentSampleRate);
     glueCompTargetDetector.prepare (currentSampleRate);
+    toneTargetDetector.prepare (currentSampleRate);
+    eqTargetDetector.prepare (currentSampleRate);
+    compTargetDetector.prepare (currentSampleRate);
+    gateTargetDetector.prepare (currentSampleRate);
+    transientTargetDetector.prepare (currentSampleRate);
+    deEsserTargetDetector.prepare (currentSampleRate);
+
+    focusSplitter.prepare (currentSampleRate, maximumBlock);
+    focusLow.setSize (2, maximumBlock, false, true, true);
+    focusMid.setSize (2, maximumBlock, false, true, true);
+    focusHigh.setSize (2, maximumBlock, false, true, true);
+    focusTemp.setSize (2, maximumBlock, false, true, true);
 
     loudness.prepare (currentSampleRate, maximumBlock);
     isPrepared = true;
@@ -131,6 +143,16 @@ void DrenchEngine::reset()
     spaceTargetDetector.reset();
     tapeDriveTargetDetector.reset();
     glueCompTargetDetector.reset();
+    toneTargetDetector.reset();
+    eqTargetDetector.reset();
+    compTargetDetector.reset();
+    gateTargetDetector.reset();
+    transientTargetDetector.reset();
+    deEsserTargetDetector.reset();
+
+    focusLow.clear();
+    focusMid.clear();
+    focusHigh.clear();
     peakDbL.store (-60.0f);
     peakDbR.store (-60.0f);
     gainReductionDb.store (0.0f);
@@ -201,19 +223,59 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 {
     switch (moduleIndex)
     {
-        case 0: if (params.tone.enabled) toneModule.process (buffer, params.tone); break;
+        case 0:
+            if (params.tone.enabled)
+            {
+                const auto focused = params.tone.focusEnabled;
+                const auto targeted = params.tone.target != 0.0f;
+
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.tone.focusLow, params.tone.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.tone.target, toneTargetDetector);
+                    toneModule.process (focusMid, params.tone);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.tone.target, toneTargetDetector);
+                    toneModule.process (buffer, params.tone);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
+            }
+            break;
         case 1: if (params.movement.enabled) movementModule.process (buffer, params.movement); break;
         case 2:
             if (params.space.enabled)
             {
+                const auto focused = params.space.focusEnabled;
                 const auto targeted = params.space.target != 0.0f;
-                if (targeted)
-                    beginTarget (buffer, params.space.target, spaceTargetDetector);
 
-                spaceModule.process (buffer, params.space, transport);
-
-                if (targeted)
-                    finishTarget (buffer);
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.space.focusLow, params.space.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.space.target, spaceTargetDetector);
+                    spaceModule.process (focusMid, params.space, transport);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.space.target, spaceTargetDetector);
+                    spaceModule.process (buffer, params.space, transport);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
             }
             break;
         case 3: if (params.width.enabled) widthModule.process (buffer, params.width); break;
@@ -222,41 +284,202 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
         case 6:
             if (params.tapeDrive.enabled)
             {
+                const auto focused = params.tapeDrive.focusEnabled;
                 const auto targeted = params.tapeDrive.target != 0.0f;
-                if (targeted)
-                    beginTarget (buffer, params.tapeDrive.target, tapeDriveTargetDetector);
 
-                tapeDriveModule.process (buffer, params.tapeDrive);
-
-                if (targeted)
-                    finishTarget (buffer);
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.tapeDrive.focusLow, params.tapeDrive.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.tapeDrive.target, tapeDriveTargetDetector);
+                    tapeDriveModule.process (focusMid, params.tapeDrive);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.tapeDrive.target, tapeDriveTargetDetector);
+                    tapeDriveModule.process (buffer, params.tapeDrive);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
             }
             break;
         case 7:
             if (params.glueComp.enabled)
             {
+                const auto focused = params.glueComp.focusEnabled;
                 const auto targeted = params.glueComp.target != 0.0f;
-                if (targeted)
-                    beginTarget (buffer, params.glueComp.target, glueCompTargetDetector);
 
-                glueCompModule.process (buffer, params.glueComp);
-
-                if (targeted)
-                    finishTarget (buffer);
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.glueComp.focusLow, params.glueComp.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.glueComp.target, glueCompTargetDetector);
+                    glueCompModule.process (focusMid, params.glueComp);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.glueComp.target, glueCompTargetDetector);
+                    glueCompModule.process (buffer, params.glueComp);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
             }
             break;
         case 8: if (params.pump.enabled) pumpModule.process (buffer, params.pump, transport); break;
         case 9: if (params.lofiDrift.enabled) lofiDriftModule.process (buffer, params.lofiDrift); break;
         case 10: if (params.autoPan.enabled) autoPanModule.process (buffer, params.autoPan, transport); break;
         case 11: if (params.input.enabled) inputModule.process (buffer, params.input); break;
-        case 12: if (params.eq.enabled) eqModule.process (buffer, params.eq); break;
-        case 13: if (params.comp.enabled) compModule.process (buffer, params.comp); break;
-        case 14: if (params.gate.enabled) gateModule.process (buffer, params.gate); break;
-        case 15: if (params.transient.enabled) transientModule.process (buffer, params.transient); break;
-        case 16: if (params.deEsser.enabled) deEsserModule.process (buffer, params.deEsser); break;
+        case 12:
+            if (params.eq.enabled)
+            {
+                const auto focused = params.eq.focusEnabled;
+                const auto targeted = params.eq.target != 0.0f;
+
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.eq.focusLow, params.eq.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.eq.target, eqTargetDetector);
+                    eqModule.process (focusMid, params.eq);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.eq.target, eqTargetDetector);
+                    eqModule.process (buffer, params.eq);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
+            }
+            break;
+        case 13:
+            if (params.comp.enabled)
+            {
+                const auto focused = params.comp.focusEnabled;
+                const auto targeted = params.comp.target != 0.0f;
+
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.comp.focusLow, params.comp.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.comp.target, compTargetDetector);
+                    compModule.process (focusMid, params.comp);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.comp.target, compTargetDetector);
+                    compModule.process (buffer, params.comp);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
+            }
+            break;
+        case 14:
+            if (params.gate.enabled)
+            {
+                const auto focused = params.gate.focusEnabled;
+                const auto targeted = params.gate.target != 0.0f;
+
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.gate.focusLow, params.gate.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.gate.target, gateTargetDetector);
+                    gateModule.process (focusMid, params.gate);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.gate.target, gateTargetDetector);
+                    gateModule.process (buffer, params.gate);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
+            }
+            break;
+        case 15:
+            if (params.transient.enabled)
+            {
+                const auto focused = params.transient.focusEnabled;
+                const auto targeted = params.transient.target != 0.0f;
+
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.transient.focusLow, params.transient.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.transient.target, transientTargetDetector);
+                    transientModule.process (focusMid, params.transient);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.transient.target, transientTargetDetector);
+                    transientModule.process (buffer, params.transient);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
+            }
+            break;
+        case 16:
+            if (params.deEsser.enabled)
+            {
+                const auto focused = params.deEsser.focusEnabled;
+                const auto targeted = params.deEsser.target != 0.0f;
+
+                if (focused)
+                {
+                    focusSplitter.setFrequencies (params.deEsser.focusLow, params.deEsser.focusHigh);
+                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    if (targeted)
+                        beginTarget (focusMid, params.deEsser.target, deEsserTargetDetector);
+                    deEsserModule.process (focusMid, params.deEsser);
+                    if (targeted)
+                        finishTarget (focusMid);
+                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                }
+                else
+                {
+                    if (targeted)
+                        beginTarget (buffer, params.deEsser.target, deEsserTargetDetector);
+                    deEsserModule.process (buffer, params.deEsser);
+                    if (targeted)
+                        finishTarget (buffer);
+                }
+            }
+            break;
         default: break;
     }
 }
+
+
+
 
 void DrenchEngine::applyMagnitude (DrenchParamState& params, float amount) const
 {
@@ -277,6 +500,23 @@ void DrenchEngine::applyMagnitude (DrenchParamState& params, float amount) const
     params.lofiDrift.noise = toward (params.lofiDrift.noise, 0.0f, amount);
     params.lofiDrift.bitCrush = toward (params.lofiDrift.bitCrush, 16.0f, amount);
     params.autoPan.depth = toward (params.autoPan.depth, 0.0f, amount);
+    params.input.gainDb = toward (params.input.gainDb, 0.0f, amount);
+    params.eq.outGainDb = toward (params.eq.outGainDb, 0.0f, amount);
+    params.eq.lowShelf.gainDb = toward (params.eq.lowShelf.gainDb, 0.0f, amount);
+    params.eq.bell1.gainDb = toward (params.eq.bell1.gainDb, 0.0f, amount);
+    params.eq.bell2.gainDb = toward (params.eq.bell2.gainDb, 0.0f, amount);
+    params.eq.highShelf.gainDb = toward (params.eq.highShelf.gainDb, 0.0f, amount);
+    params.comp.thresholdDb = toward (params.comp.thresholdDb, 0.0f, amount);
+    params.comp.ratio = toward (params.comp.ratio, 1.0f, amount);
+    params.comp.makeupDb = toward (params.comp.makeupDb, 0.0f, amount);
+    params.comp.mixPct = toward (params.comp.mixPct, 0.0f, amount);
+    params.gate.thresholdDb = toward (params.gate.thresholdDb, 0.0f, amount);
+    params.gate.rangeDb = toward (params.gate.rangeDb, 0.0f, amount);
+    params.transient.attack = toward (params.transient.attack, 0.0f, amount);
+    params.transient.sustain = toward (params.transient.sustain, 0.0f, amount);
+    params.deEsser.thresholdDb = toward (params.deEsser.thresholdDb, 0.0f, amount);
+    params.deEsser.ratio = toward (params.deEsser.ratio, 1.0f, amount);
+    params.deEsser.mixPct = toward (params.deEsser.mixPct, 0.0f, amount);
 }
 
 void DrenchEngine::beginTarget (juce::AudioBuffer<float>& buffer, float target, TargetDetector& detector)

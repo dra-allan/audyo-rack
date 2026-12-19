@@ -12,7 +12,9 @@
 //   addChoice (id, label, unit, { numberChoice / textChoice ... }, defaultIndex)
 //
 // Counts: input 5, eq 24, comp 10, gate 7, transient 3, deEsser 7 = 56.
-// Total after this change: 63 + 56 = 119.
+// Total after the suite block: 63 + 56 = 119. Target controls for tone and the
+// suite dynamics/EQ modules are appended after the original Magnitude/Targets
+// block in DrenchParameters.cpp, keeping every existing host index stable.
 // =============================================================================
 
     // INPUT (channel strip front end)

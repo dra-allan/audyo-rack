@@ -133,7 +133,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 123, "manifest has 123 parameters");
+    check ((int) specs.size() == 156, "manifest has 156 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -144,7 +144,7 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 123, "APVTS has 123 parameters");
+    check (processor.getParameters().size() == 156, "APVTS has 156 parameters");
     check (drench::moduleIds().size() == 17, "manifest has 17 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
@@ -152,8 +152,22 @@ void testParameterManifest()
     check (drench::parameterIndexForId ("tapeDrive.target") == 120, "tapeDrive.target appends at index 120");
     check (drench::parameterIndexForId ("glueComp.target") == 121, "glueComp.target appends at index 121");
     check (drench::parameterIndexForId ("space.target") == 122, "space.target appends at index 122");
+    check (drench::parameterIndexForId ("tone.target") == 123, "tone.target appends at index 123");
+    check (drench::parameterIndexForId ("eq.target") == 124, "eq.target appends at index 124");
+    check (drench::parameterIndexForId ("comp.target") == 125, "comp.target appends at index 125");
+    check (drench::parameterIndexForId ("gate.target") == 126, "gate.target appends at index 126");
+    check (drench::parameterIndexForId ("transient.target") == 127, "transient.target appends at index 127");
+    check (drench::parameterIndexForId ("deEsser.target") == 128, "deEsser.target appends at index 128");
+    check (drench::parameterIndexForId ("tone.focusEnabled") == 129, "tone.focusEnabled appends at index 129");
+    check (drench::parameterIndexForId ("glueComp.focusHigh") == 155, "glueComp.focusHigh appends at index 155");
     checkClose ((double) processor.getParameterValueForUI ("master.magnitude"), 100.0, 0.001, "master.magnitude defaults to 100");
     checkClose ((double) processor.getParameterValueForUI ("tapeDrive.target"), 0.0, 0.001, "tapeDrive.target defaults to 0");
+    checkClose ((double) processor.getParameterValueForUI ("tone.target"), 0.0, 0.001, "tone.target defaults to 0");
+    checkClose ((double) processor.getParameterValueForUI ("eq.target"), 0.0, 0.001, "eq.target defaults to 0");
+    checkClose ((double) processor.getParameterValueForUI ("comp.target"), 0.0, 0.001, "comp.target defaults to 0");
+    checkClose ((double) processor.getParameterValueForUI ("gate.target"), 0.0, 0.001, "gate.target defaults to 0");
+    checkClose ((double) processor.getParameterValueForUI ("transient.target"), 0.0, 0.001, "transient.target defaults to 0");
+    checkClose ((double) processor.getParameterValueForUI ("deEsser.target"), 0.0, 0.001, "deEsser.target defaults to 0");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");
@@ -240,6 +254,12 @@ void testParameterManifest()
     mapped.setParameterFromUI ("tapeDrive.target", juce::var (-50.0));
     mapped.setParameterFromUI ("glueComp.target", juce::var (100.0));
     mapped.setParameterFromUI ("space.target", juce::var (-25.0));
+    mapped.setParameterFromUI ("tone.target", juce::var (35.0));
+    mapped.setParameterFromUI ("eq.target", juce::var (-25.0));
+    mapped.setParameterFromUI ("comp.target", juce::var (45.0));
+    mapped.setParameterFromUI ("gate.target", juce::var (-55.0));
+    mapped.setParameterFromUI ("transient.target", juce::var (65.0));
+    mapped.setParameterFromUI ("deEsser.target", juce::var (-75.0));
 
     juce::AudioBuffer<float> silent (2, 512);
     silent.clear();
@@ -266,6 +286,12 @@ void testParameterManifest()
     checkClose (mappedState.tapeDrive.target, -50.0, 0.001, "tapeDrive.target maps to engine state");
     checkClose (mappedState.glueComp.target, 100.0, 0.001, "glueComp.target maps to engine state");
     checkClose (mappedState.space.target, -25.0, 0.001, "space.target maps to engine state");
+    checkClose (mappedState.tone.target, 35.0, 0.001, "tone.target maps to engine state");
+    checkClose (mappedState.eq.target, -25.0, 0.001, "eq.target maps to engine state");
+    checkClose (mappedState.comp.target, 45.0, 0.001, "comp.target maps to engine state");
+    checkClose (mappedState.gate.target, -55.0, 0.001, "gate.target maps to engine state");
+    checkClose (mappedState.transient.target, 65.0, 0.001, "transient.target maps to engine state");
+    checkClose (mappedState.deEsser.target, -75.0, 0.001, "deEsser.target maps to engine state");
 }
 
 void testEngineBasics()
@@ -958,7 +984,24 @@ void testMagnitudeAndTarget()
         { "lofiDrift", [] (drench::DrenchParamState& s)
           { s.lofiDrift.enabled = true; s.lofiDrift.wobble = 60.0f; s.lofiDrift.noise = 50.0f; s.lofiDrift.bitCrush = 6.0f; s.lofiDrift.lowPass = 18000.0f; } },
         { "autoPan", [] (drench::DrenchParamState& s)
-          { s.autoPan.enabled = true; s.autoPan.depth = 90.0f; } }
+          { s.autoPan.enabled = true; s.autoPan.depth = 90.0f; } },
+        { "input", [] (drench::DrenchParamState& s)
+          { s.input.enabled = true; s.input.gainDb = 12.0f; } },
+        { "eq", [] (drench::DrenchParamState& s)
+          { s.eq.enabled = true; s.eq.outGainDb = 6.0f; s.eq.lowShelf.on = true; s.eq.lowShelf.gainDb = 4.0f;
+            s.eq.bell1.on = true; s.eq.bell1.gainDb = 9.0f; s.eq.bell2.on = true; s.eq.bell2.gainDb = -3.0f;
+            s.eq.highShelf.on = true; s.eq.highShelf.gainDb = 5.0f; } },
+        { "comp", [] (drench::DrenchParamState& s)
+          { s.comp.enabled = true; s.comp.thresholdDb = -30.0f; s.comp.ratio = 10.0f; s.comp.attackMs = 1.0f;
+            s.comp.releaseMs = 20.0f; s.comp.kneeDb = 0.0f; s.comp.mixPct = 100.0f; s.comp.makeupDb = 6.0f; } },
+        { "gate", [] (drench::DrenchParamState& s)
+          { s.gate.enabled = true; s.gate.thresholdDb = -10.0f; s.gate.rangeDb = -60.0f; s.gate.attackMs = 0.5f;
+            s.gate.holdMs = 50.0f; s.gate.releaseMs = 150.0f; } },
+        { "transient", [] (drench::DrenchParamState& s)
+          { s.transient.enabled = true; s.transient.attack = 50.0f; s.transient.sustain = -30.0f; } },
+        { "deEsser", [] (drench::DrenchParamState& s)
+          { s.deEsser.enabled = true; s.deEsser.thresholdDb = -30.0f; s.deEsser.freqHz = 6000.0f;
+            s.deEsser.ratio = 8.0f; s.deEsser.attackMs = 1.0f; s.deEsser.releaseMs = 20.0f; s.deEsser.mixPct = 100.0f; } }
     };
 
     const auto setNeutral = [] (drench::DrenchParamState& s)
@@ -976,6 +1019,23 @@ void testMagnitudeAndTarget()
         s.lofiDrift.noise = 0.0f;
         s.lofiDrift.bitCrush = 16.0f;
         s.autoPan.depth = 0.0f;
+        s.input.gainDb = 0.0f;
+        s.eq.outGainDb = 0.0f;
+        s.eq.lowShelf.gainDb = 0.0f;
+        s.eq.bell1.gainDb = 0.0f;
+        s.eq.bell2.gainDb = 0.0f;
+        s.eq.highShelf.gainDb = 0.0f;
+        s.comp.thresholdDb = 0.0f;
+        s.comp.ratio = 1.0f;
+        s.comp.makeupDb = 0.0f;
+        s.comp.mixPct = 0.0f;
+        s.gate.thresholdDb = 0.0f;
+        s.gate.rangeDb = 0.0f;
+        s.transient.attack = 0.0f;
+        s.transient.sustain = 0.0f;
+        s.deEsser.thresholdDb = 0.0f;
+        s.deEsser.ratio = 1.0f;
+        s.deEsser.mixPct = 0.0f;
     };
 
     constexpr int noiseSamples = 30000;
@@ -1147,6 +1207,57 @@ void testMagnitudeAndTarget()
         check (rms (neutral, 0, 5000, 7000) < 0.1f,
                "target 0 still compresses the full signal");
     }
+
+    // Suite COMP uses the same target split: +100 transient, -100 sustain, 0 full signal.
+    for (int channels : { 1, 2 })
+    {
+        constexpr int block = 8192;
+        const auto runSuiteComp = [&] (float target)
+        {
+            drench::DrenchParamState state;
+            disableAll (state);
+            state.comp.enabled = true;
+            state.comp.thresholdDb = -30.0f;
+            state.comp.ratio = 10.0f;
+            state.comp.attackMs = 1.0f;
+            state.comp.releaseMs = 120.0f;
+            state.comp.kneeDb = 0.0f;
+            state.comp.scHpfHz = 20.0f;
+            state.comp.mixPct = 100.0f;
+            state.comp.rmsDetect = false;
+            state.comp.makeupDb = 0.0f;
+            state.comp.target = target;
+            state.magnitude = 100.0f;
+
+            drench::DrenchEngine engine;
+            engine.prepare (sr, block);
+            engine.setOrder ({ "comp" });
+            engine.setParameters (state);
+
+            juce::AudioBuffer<float> input (channels, block);
+            for (int i = 0; i < block; ++i)
+            {
+                const auto value = i < 2048 ? 1.0f : 0.3f;
+                for (int ch = 0; ch < channels; ++ch)
+                    input.setSample (ch, i, value);
+            }
+
+            engine.process (input, makeTransport());
+            check (isFinite (input), "target suite comp output is finite");
+            return input;
+        };
+
+        const auto transients = runSuiteComp (100.0f);
+        const auto sustain = runSuiteComp (-100.0f);
+        const auto neutral = runSuiteComp (0.0f);
+
+        check (rms (transients, 0, 400, 1200) < rms (sustain, 0, 400, 1200) * 0.75f,
+               "comp target +100 processes the transient region more than target -100");
+        check (rms (sustain, 0, 5000, 7000) < rms (transients, 0, 5000, 7000) * 0.75f,
+               "comp target -100 processes the sustain region more than target +100");
+        check (rms (neutral, 0, 5000, 7000) < 0.1f,
+               "comp target 0 still compresses the full signal");
+    }
 }
 
 void testStateRoundTrip()
@@ -1168,6 +1279,12 @@ void testStateRoundTrip()
     first.setParameterFromUI ("tapeDrive.target", juce::var (-40.0));
     first.setParameterFromUI ("glueComp.target", juce::var (75.0));
     first.setParameterFromUI ("space.target", juce::var (-100.0));
+    first.setParameterFromUI ("tone.target", juce::var (35.0));
+    first.setParameterFromUI ("eq.target", juce::var (-25.0));
+    first.setParameterFromUI ("comp.target", juce::var (45.0));
+    first.setParameterFromUI ("gate.target", juce::var (-55.0));
+    first.setParameterFromUI ("transient.target", juce::var (65.0));
+    first.setParameterFromUI ("deEsser.target", juce::var (-75.0));
     first.setUiStateJSON ("{\"order\":[\"input\",\"gate\",\"tone\",\"eq\",\"comp\",\"deEsser\",\"transient\",\"output\",\"space\"],"
                           "\"bpm\":120,\"presetIndex\":2,\"activeSlot\":\"B\","
                           "\"snapshots\":{\"A\":null,\"B\":null},"
@@ -1195,6 +1312,12 @@ void testStateRoundTrip()
     checkClose ((double) second.getParameterValueForUI ("tapeDrive.target"), -40.0, 0.01, "state restores tapeDrive.target");
     checkClose ((double) second.getParameterValueForUI ("glueComp.target"), 75.0, 0.01, "state restores glueComp.target");
     checkClose ((double) second.getParameterValueForUI ("space.target"), -100.0, 0.01, "state restores space.target");
+    checkClose ((double) second.getParameterValueForUI ("tone.target"), 35.0, 0.01, "state restores tone.target");
+    checkClose ((double) second.getParameterValueForUI ("eq.target"), -25.0, 0.01, "state restores eq.target");
+    checkClose ((double) second.getParameterValueForUI ("comp.target"), 45.0, 0.01, "state restores comp.target");
+    checkClose ((double) second.getParameterValueForUI ("gate.target"), -55.0, 0.01, "state restores gate.target");
+    checkClose ((double) second.getParameterValueForUI ("transient.target"), 65.0, 0.01, "state restores transient.target");
+    checkClose ((double) second.getParameterValueForUI ("deEsser.target"), -75.0, 0.01, "state restores deEsser.target");
 
     const auto order = second.getEngine().getOrder();
     check (order.size() == 9 && order[0] == "input" && order[1] == "gate" && order[2] == "tone"

@@ -31,6 +31,10 @@ struct EqParams
     bool  enabled = true;
     float outGainDb = 0.0f;
     EqBandParams hp, lowShelf, bell1, bell2, highShelf, lp;
+    float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct CompParams
@@ -45,6 +49,10 @@ struct CompParams
     float mixPct = 100.0f;
     bool  rmsDetect = false;
     float makeupDb = 0.0f;
+    float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct GateParams
@@ -56,6 +64,10 @@ struct GateParams
     float holdMs = 50.0f;
     float releaseMs = 150.0f;
     float scHpfHz = 20.0f;
+    float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct TransientParams
@@ -63,6 +75,10 @@ struct TransientParams
     bool  enabled = true;
     float attack = 0.0f;      // -100..100
     float sustain = 0.0f;     // -100..100
+    float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct DeEsserParams
@@ -74,6 +90,10 @@ struct DeEsserParams
     float attackMs = 1.0f;
     float releaseMs = 60.0f;
     float mixPct = 100.0f;
+    float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 } // namespace drench

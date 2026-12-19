@@ -88,6 +88,10 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     static constexpr int slopes[3] { 12, 24, 36 };
     s.tone.slope = slopes[(size_t) juce::jlimit (0, 2, ci ("tone.slope"))];
     s.tone.tilt = f ("tone.tilt");
+    s.tone.target = f ("tone.target");
+    s.tone.focusEnabled = b ("tone.focusEnabled");
+    s.tone.focusLow = f ("tone.focusLow");
+    s.tone.focusHigh = f ("tone.focusHigh");
 
     s.movement.enabled = b ("movement.enabled");
     s.movement.mix = f ("movement.mix");
@@ -105,6 +109,9 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.space.decay = f ("space.decay");
     s.space.preDelay = f ("space.preDelay");
     s.space.target = f ("space.target");
+    s.space.focusEnabled = b ("space.focusEnabled");
+    s.space.focusLow = f ("space.focusLow");
+    s.space.focusHigh = f ("space.focusHigh");
 
     s.width.enabled = b ("width.enabled");
     s.width.width = f ("width.width");
@@ -135,6 +142,9 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.tapeDrive.speed = juce::jlimit (0, 2, ci ("tapeDrive.speed"));
     s.tapeDrive.trim = f ("tapeDrive.trim");
     s.tapeDrive.target = f ("tapeDrive.target");
+    s.tapeDrive.focusEnabled = b ("tapeDrive.focusEnabled");
+    s.tapeDrive.focusLow = f ("tapeDrive.focusLow");
+    s.tapeDrive.focusHigh = f ("tapeDrive.focusHigh");
 
     s.glueComp.enabled = b ("glueComp.enabled");
     s.glueComp.threshold = f ("glueComp.thresh");
@@ -144,6 +154,9 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.glueComp.release = f ("glueComp.release");
     s.glueComp.makeup = f ("glueComp.makeup");
     s.glueComp.target = f ("glueComp.target");
+    s.glueComp.focusEnabled = b ("glueComp.focusEnabled");
+    s.glueComp.focusLow = f ("glueComp.focusLow");
+    s.glueComp.focusHigh = f ("glueComp.focusHigh");
 
     s.pump.enabled = b ("pump.enabled");
     s.pump.depth = f ("pump.depth");
@@ -200,6 +213,10 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.eq.lp.on = b ("eq.lpOn");
     s.eq.lp.freq = f ("eq.lpFreq");
     s.eq.lp.slopeDbPerOct = eqSlope ("eq.lpSlope");
+    s.eq.target = f ("eq.target");
+    s.eq.focusEnabled = b ("eq.focusEnabled");
+    s.eq.focusLow = f ("eq.focusLow");
+    s.eq.focusHigh = f ("eq.focusHigh");
 
     s.comp.enabled = b ("comp.enabled");
     s.comp.thresholdDb = f ("comp.thresh");
@@ -211,6 +228,10 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.comp.mixPct = f ("comp.mix");
     s.comp.rmsDetect = ci ("comp.detect") == 1;
     s.comp.makeupDb = f ("comp.makeup");
+    s.comp.target = f ("comp.target");
+    s.comp.focusEnabled = b ("comp.focusEnabled");
+    s.comp.focusLow = f ("comp.focusLow");
+    s.comp.focusHigh = f ("comp.focusHigh");
 
     s.gate.enabled = b ("gate.enabled");
     s.gate.thresholdDb = f ("gate.thresh");
@@ -219,10 +240,18 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.gate.holdMs = f ("gate.hold");
     s.gate.releaseMs = f ("gate.release");
     s.gate.scHpfHz = f ("gate.scHpf");
+    s.gate.target = f ("gate.target");
+    s.gate.focusEnabled = b ("gate.focusEnabled");
+    s.gate.focusLow = f ("gate.focusLow");
+    s.gate.focusHigh = f ("gate.focusHigh");
 
     s.transient.enabled = b ("transient.enabled");
     s.transient.attack = f ("transient.attack");
     s.transient.sustain = f ("transient.sustain");
+    s.transient.target = f ("transient.target");
+    s.transient.focusEnabled = b ("transient.focusEnabled");
+    s.transient.focusLow = f ("transient.focusLow");
+    s.transient.focusHigh = f ("transient.focusHigh");
 
     s.deEsser.enabled = b ("deEsser.enabled");
     s.deEsser.thresholdDb = f ("deEsser.thresh");
@@ -231,6 +260,10 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.deEsser.attackMs = f ("deEsser.attack");
     s.deEsser.releaseMs = f ("deEsser.release");
     s.deEsser.mixPct = f ("deEsser.mix");
+    s.deEsser.target = f ("deEsser.target");
+    s.deEsser.focusEnabled = b ("deEsser.focusEnabled");
+    s.deEsser.focusLow = f ("deEsser.focusLow");
+    s.deEsser.focusHigh = f ("deEsser.focusHigh");
 
     return s;
 }

@@ -19,6 +19,10 @@ struct ToneParams
     float highCut = 16500.0f;
     int slope = 24;
     float tilt = 0.0f;
+    float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct MovementParams
@@ -41,6 +45,9 @@ struct SpaceParams
     float decay = 3.4f;
     float preDelay = 24.0f;
     float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct WidthParams
@@ -81,6 +88,9 @@ struct TapeDriveParams
     int speed = 1;
     float trim = 0.0f;
     float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct GlueCompParams
@@ -92,6 +102,9 @@ struct GlueCompParams
     float release = 120.0f;
     float makeup = 2.5f;
     float target = 0.0f;
+    bool focusEnabled = false;
+    float focusLow = 200.0f;
+    float focusHigh = 8000.0f;
 };
 
 struct PumpParams

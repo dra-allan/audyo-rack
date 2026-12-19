@@ -193,6 +193,30 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("tapeDrive.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
     addFloat ("glueComp.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
     addFloat ("space.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("tone.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("eq.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("comp.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("gate.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("transient.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("deEsser.target", "TARGET", "", -100.0f, 100.0f, 0.0f, false, 0);
+
+    // Focus filters (per-module frequency range) for modules with Target
+    auto addFocus = [&p, &addBool, &addFloat] (const char* prefix) {
+        juce::String pre (prefix);
+        addBool ((pre + ".focusEnabled").toRawUTF8(), (pre + " Focus").toRawUTF8(), false);
+        addFloat ((pre + ".focusLow").toRawUTF8(), (pre + " Focus Low").toRawUTF8(), "Hz", 20.0f, 20000.0f, 200.0f, true, 0);
+        addFloat ((pre + ".focusHigh").toRawUTF8(), (pre + " Focus High").toRawUTF8(), "Hz", 20.0f, 20000.0f, 8000.0f, true, 0);
+    };
+
+    addFocus ("tone");
+    addFocus ("eq");
+    addFocus ("comp");
+    addFocus ("gate");
+    addFocus ("transient");
+    addFocus ("deEsser");
+    addFocus ("space");
+    addFocus ("tapeDrive");
+    addFocus ("glueComp");
 
     return p;
 }

@@ -4,28 +4,30 @@ Goal: make DRENCH the only plugin needed on a channel or bus (drums, kick,
 snare, instruments, buses). Add six modules, then source presets and 10+ slots.
 
 Status: all six suite modules are compiled and wired into the engine, parameter
-manifest, processor state, tests, and VST3 probe (`e635d1f`). The host manifest
-now has 123 parameters after appending `master.magnitude` and Target controls for
-Tape Drive, Glue Comp, and Space. The original wiring notes below are kept as a
-reference checklist, not as the current state.
+manifest, processor state, tests, VST3 probe, and HTML rack UI. The host manifest
+has 123 parameters after appending `master.magnitude` and Target controls for
+Tape Drive, Glue Comp, and Space. Twelve factory presets now cover the original
+creative rack plus kick, snare, bass, vocal, drum bus, and mix bus chains. The
+original wiring notes below are kept as a reference checklist, not as the
+current state.
 
-Still open: HTML module definitions for the six suite modules, source presets,
-and a macOS AU/`auval` pass. The dry-path latency compensation described below
-is already implemented and verified in the unit tests and VST3 probe.
+Still open: a macOS AU/`auval` pass, Target/Magnitude for suite modules and
+DB-30-style Focus filters/locks, then creative modules and technical polish. The
+dry-path latency compensation described below is already implemented and
+verified in the unit tests and VST3 probe.
 
 ## Files
 
 - `Source/Drench/Suite/DrenchParameters.suite.inc`: 56 new host parameters
   (paste into `buildParameters()`), plus the new module IDs.
 - `Source/Drench/Suite/SuiteParams.h`: param structs for the six modules.
-- `Source/Drench/Suite/DrenchEq.h`: `EqModule`, written, untested.
-- `Source/Drench/Suite/DrenchComp.h`: `CompModule`, written, untested.
-- `Source/Drench/Suite/DrenchGate.h`: `GateModule`, written, untested.
-- `Source/Drench/Suite/DrenchTransient.h`: `TransientModule`, written, untested.
-- `Source/Drench/Suite/DrenchInput.h`: `InputModule`, written, untested.
-- `Source/Drench/Suite/DrenchDeEsser.h`: `DeEsserModule`, written, untested.
+- `Source/Drench/Suite/DrenchEq.h`: `EqModule`, wired and covered by tests/probe.
+- `Source/Drench/Suite/DrenchComp.h`: `CompModule`, wired and covered by tests/probe.
+- `Source/Drench/Suite/DrenchGate.h`: `GateModule`, wired and covered by tests/probe.
+- `Source/Drench/Suite/DrenchTransient.h`: `TransientModule`, wired and covered by tests/probe.
+- `Source/Drench/Suite/DrenchInput.h`: `InputModule`, wired and covered by tests/probe.
+- `Source/Drench/Suite/DrenchDeEsser.h`: `DeEsserModule`, wired and covered by tests/probe.
 
-Still to write: the HTML module definitions for all six modules.
 
 Implemented afterward: Magnitude/Target (DB-30-inspired) in the engine and the
 HTML UI for existing modules; see `Tests/DrenchTests.cpp`.
@@ -43,8 +45,17 @@ transient, then the existing creative modules, then output last.
    and update bypass tests. Verified in `Tests/DrenchTests.cpp` and
    `Scripts/vst3-probe.cpp`.
 3. [done] Wire in EQ and compressor, then gate, transient, input, de-esser.
-4. [open] Source presets (kick, snare, bass, vocal, drum bus, mix bus), then
-   10+ slots.
+4. [done] HTML module definitions for all six suite modules, twelve source
+   presets, and 11 rack slots.
+5. [done] Extended Target/Magnitude to tone, EQ, comp, gate, transient,
+   and de-esser modules (host params, engine routing, UI target sliders, ghost
+   rings, and test coverage).
+6. [open] DB-30-style Focus filters (per-module frequency range control),
+   parameter lock/randomize, and module reorder rules (fixed Boom/Shack ends,
+   draggable middle modules).
+7. [open] Creative modules (Boom/Shack low end, Saturate, More top end, master
+   section) and technical polish (macOS AU/`auval`, oversampling, lookahead
+   latency reporting for future modules).
 
 ## Wiring checklist (per module)
 
