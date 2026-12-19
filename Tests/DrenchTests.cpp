@@ -1343,6 +1343,37 @@ void testStateRoundTrip()
 
 } // namespace
 
+
+
+void testLoudness()
+{
+    const double sr = 48000.0;
+    {
+        drench::dsp::LoudnessMeter m; m.prepare (sr, 512);
+        auto tone = makeSine (2, (int) sr * 10, 1000.0, sr, (float) std::pow (10.0, -23.0 / 20.0));
+        m.process (tone);
+        checkClose (m.integratedLufs.load(), -23.0, 0.4, "integrated LUFS of -23 dBFS stereo 1 kHz");
+        check (m.loudnessRange.load() < 0.5f, "steady tone has ~0 LU range");
+    }
+    {
+        drench::dsp::LoudnessMeter m; m.prepare (sr, 512);
+        auto quiet = makeSine (2, (int) sr * 10, 1000.0, sr, (float) std::pow (10.0, -30.0 / 20.0));
+        auto loud = makeSine (2, (int) sr * 10, 1000.0, sr, (float) std::pow (10.0, -20.0 / 20.0));
+        m.process (quiet); m.process (loud);
+        checkClose (m.loudnessRange.load(), 10.0, 1.5, "LRA of -30/-20 alternation is ~10 LU");
+    }
+    {
+        drench::dsp::LoudnessMeter m; m.prepare (sr, 512);
+        juce::AudioBuffer<float> b (2, (int) sr);
+        for (int i = 0; i < b.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                b.setSample (ch, i, (float) std::sin (juce::MathConstants<double>::halfPi * i + juce::MathConstants<double>::pi / 4.0));
+        m.process (b);
+        // samples are +/-0.707 (-3 dBFS), but the true peak is 0 dBTP
+        checkClose (m.truePeakDb.load(), 0.0, 0.5, "true peak catches intersample peak");
+    }
+}
+
 int main()
 {
     testParameterManifest();
@@ -1350,6 +1381,7 @@ int main()
     testSuiteModules();
     testMagnitudeAndTarget();
     testStateRoundTrip();
+    testLoudness();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED")
               << " (" << (checks - failures) << "/" << checks << " checks)" << std::endl;

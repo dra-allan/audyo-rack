@@ -201,6 +201,9 @@ void AudyoRackEditor::pushMeterData()
     const auto lufs = lufsMode == "S" ? processor.getEngine().getShortTermLufs()
                                      : processor.getEngine().getMomentaryLufs();
     data->setProperty ("lufs", (double) juce::jlimit (-60.0f, 0.0f, lufs));
+    data->setProperty ("lufsI", (double) juce::jlimit (-60.0f, 0.0f, processor.getEngine().getIntegratedLufs()));
+    data->setProperty ("lra", (double) juce::jlimit (0.0f, 40.0f, processor.getEngine().getLoudnessRange()));
+    data->setProperty ("truePeak", (double) juce::jlimit (-60.0f, 6.0f, processor.getEngine().getTruePeakDb()));
     data->setProperty ("gr", (double) juce::jlimit (0.0f, 24.0f, processor.getEngine().getGainReductionDb()));
 
     juce::var dataVar (data.get());
@@ -243,6 +246,12 @@ void AudyoRackEditor::parameterChanged (const juce::String& parameterID, float n
         const juce::ScopedLock lock (gestureLock);
         if (openGestures.contains (parameterID))
             return;
+    }
+
+    if (parameterID == "drenchMeterReset")
+    {
+        processor.getEngine().resetLoudnessHistory();
+        return;
     }
 
     const auto spec = drench::findParameter (parameterID);

@@ -475,26 +475,23 @@ private:
     double rampSum = 0.0;
 };
 
-/** Sliding-window K-weighted loudness meter. */
+
+
+/** BS.1770-4 / EBU R128 meter: momentary, short-term, integrated, LRA, true peak. */
 class LoudnessMeter
 {
 public:
     void prepare (double newSampleRate, int maximumBlockSize)
     {
-        sampleRate = newSampleRate;
         juce::ignoreUnused (maximumBlockSize);
-
-        highPass.setHighPass (sampleRate, 38.0, 0.5);
-        shelf.setHighShelf (sampleRate, 1500.0, 4.0);
-
+        sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
+        setKWeighting (sampleRate);
         momentarySamples = juce::jmax (1, (int) (sampleRate * 0.4));
         shortTermSamples = juce::jmax (momentarySamples, (int) (sampleRate * 3.0));
+        hopSamples = juce::jmax (1, (int) std::round (sampleRate * 0.1));
         energies.assign ((size_t) shortTermSamples, 0.0f);
-        writeIndex = 0;
-        momentarySum = 0.0;
-        shortSum = 0.0;
-        momentaryLufs.store (-100.0f);
-        shortTermLufs.store (-100.0f);
+        truePeak.prepare();
+        reset();
     }
 
     void reset()
@@ -507,66 +504,212 @@ public:
         shortSum = 0.0;
         momentaryLufs.store (-100.0f);
         shortTermLufs.store (-100.0f);
+        resetHistory();
     }
+
+    /** Safe from any thread. The audio thread clears the history on its next block. */
+    void requestHistoryReset() noexcept { historyResetRequested.store (true); }
 
     void process (const juce::AudioBuffer<float>& buffer)
     {
+        if (historyResetRequested.exchange (false))
+            resetHistory();
+
         if (energies.empty())
             return;
-
         const auto numChannels = juce::jmin (2, buffer.getNumChannels());
         const auto numSamples = buffer.getNumSamples();
-
         if (numChannels == 0)
             return;
-
         const auto* left = buffer.getReadPointer (0);
         const auto* right = numChannels > 1 ? buffer.getReadPointer (1) : left;
         const auto windowSize = (int) energies.size();
-
         for (int i = 0; i < numSamples; ++i)
         {
-            // BS.1770: K-weight each channel, then sum the channel powers (weight 1.0 for L/R).
-            const auto weightedL = shelf.process (0, highPass.process (0, left[i]));
+            const auto weightedL = (float) shelf.process (0, highPass.process (0, left[i]));
             auto energy = weightedL * weightedL;
-
             if (numChannels > 1)
             {
-                const auto weightedR = shelf.process (1, highPass.process (1, right[i]));
+                const auto weightedR = (float) shelf.process (1, highPass.process (1, right[i]));
                 energy += weightedR * weightedR;
             }
-
             const auto write = writeIndex;
             const auto momentaryOld = (write + windowSize - momentarySamples) % windowSize;
-
             momentarySum += (double) energy - (double) energies[(size_t) momentaryOld];
             shortSum += (double) energy - (double) energies[(size_t) write];
             energies[(size_t) write] = energy;
             writeIndex = (write + 1) % windowSize;
-
-            const auto momentaryMean = momentarySum / (double) momentarySamples;
-            const auto shortMean = shortSum / (double) shortTermSamples;
-
+            const auto momentaryMean = juce::jmax (0.0, momentarySum / (double) momentarySamples);
+            const auto shortMean = juce::jmax (0.0, shortSum / (double) shortTermSamples);
             if ((i & 63) == 0)
             {
-                momentaryLufs.store (-0.691f + 10.0f * std::log10 (juce::jmax (1.0e-12f, (float) momentaryMean)));
-                shortTermLufs.store (-0.691f + 10.0f * std::log10 (juce::jmax (1.0e-12f, (float) shortMean)));
+                momentaryLufs.store (energyToLufs (momentaryMean));
+                shortTermLufs.store (energyToLufs (shortMean));
+            }
+            const auto tpL = truePeak.process (0, left[i]);
+            const auto tpR = numChannels > 1 ? truePeak.process (1, right[i]) : tpL;
+            truePeakMax = juce::jmax (truePeakMax, juce::jmax (tpL, tpR));
+            ++samplesSeen;
+            if (++hopCounter >= hopSamples)
+            {
+                hopCounter = 0;
+                if (samplesSeen >= momentarySamples) addBlock (momentaryMean, momCount, momEnergy);
+                if (samplesSeen >= shortTermSamples) addBlock (shortMean, stCount, stEnergy);
+                updateIntegratedAndRange();
+                truePeakDb.store (gainToDb (truePeakMax));
             }
         }
     }
 
     std::atomic<float> momentaryLufs { -100.0f };
     std::atomic<float> shortTermLufs { -100.0f };
+    std::atomic<float> integratedLufs { -100.0f };
+    std::atomic<float> loudnessRange { 0.0f };
+    std::atomic<float> truePeakDb { -100.0f };
 
 private:
-    Biquad highPass;
-    Biquad shelf;
+    static constexpr float histMinLufs = -70.0f;
+    static constexpr float histStep = 0.1f;
+    static constexpr int histBins = 800;
+
+    struct TruePeakDetector
+    {
+        static constexpr int phases = 4, tapsPerPhase = 12, taps = phases * tapsPerPhase;
+        std::array<float, taps> h {};
+        std::array<std::array<float, tapsPerPhase>, 2> hist {};
+        void prepare()
+        {
+            const double c = (taps - 1) * 0.5;
+            const double piD = juce::MathConstants<double>::pi;
+            for (int n = 0; n < taps; ++n)
+            {
+                const double t = ((double) n - c) / phases;
+                const double sinc = std::abs (t) < 1.0e-9 ? 1.0 : std::sin (piD * t) / (piD * t);
+                const double w = 0.42 - 0.5 * std::cos (2.0 * piD * (n + 0.5) / taps)
+                               + 0.08 * std::cos (4.0 * piD * (n + 0.5) / taps);
+                h[(size_t) n] = (float) (sinc * w);
+            }
+            for (int p = 0; p < phases; ++p)
+            {
+                double s = 0.0;
+                for (int k = 0; k < tapsPerPhase; ++k) s += h[(size_t) (p + phases * k)];
+                for (int k = 0; k < tapsPerPhase; ++k) h[(size_t) (p + phases * k)] /= (float) s;
+            }
+            reset();
+        }
+        void reset() { for (auto& z : hist) z.fill (0.0f); }
+        float process (int ch, float x) noexcept
+        {
+            auto& z = hist[(size_t) ch];
+            for (int k = tapsPerPhase - 1; k > 0; --k) z[(size_t) k] = z[(size_t) (k - 1)];
+            z[0] = x;
+            float peak = std::abs (x);
+            for (int p = 0; p < phases; ++p)
+            {
+                float y = 0.0f;
+                for (int k = 0; k < tapsPerPhase; ++k) y += h[(size_t) (p + phases * k)] * z[(size_t) k];
+                peak = juce::jmax (peak, std::abs (y));
+            }
+            return peak;
+        }
+    };
+    static float energyToLufs (double e) { return -0.691f + 10.0f * std::log10 ((float) juce::jmax (1.0e-12, e)); }
+    static int binFor (float lufs) { return juce::jlimit (0, histBins - 1, (int) ((lufs - histMinLufs) / histStep)); }
+    static float lufsForBin (int b) { return histMinLufs + ((float) b + 0.5f) * histStep; }
+    // Exact BS.1770 K-weighting for any sample rate. At 48 kHz this gives
+    // shelf b0=1.53512 b1=-2.69170 b2=1.19839 a1=-1.69066 a2=0.73248, HP
+    // a1=-1.99005 a2=0.99007.
+    void setKWeighting (double fs)
+    {
+        const double piD = juce::MathConstants<double>::pi;
+        {
+            const double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+            const double K = std::tan (piD * f0 / fs);
+            const double Vh = std::pow (10.0, G / 20.0);
+            const double Vb = std::pow (Vh, 0.4996667741545416);
+            const double a0 = 1.0 + K / Q + K * K;
+            shelf.b0 = (Vh + Vb * K / Q + K * K) / a0;
+            shelf.b1 = 2.0 * (K * K - Vh) / a0;
+            shelf.b2 = (Vh - Vb * K / Q + K * K) / a0;
+            shelf.a1 = 2.0 * (K * K - 1.0) / a0;
+            shelf.a2 = (1.0 - K / Q + K * K) / a0;
+        }
+        {
+            const double f0 = 38.13547087602444, Q = 0.5003270373238773;
+            const double K = std::tan (piD * f0 / fs);
+            const double a0 = 1.0 + K / Q + K * K;
+            highPass.b0 = 1.0; highPass.b1 = -2.0; highPass.b2 = 1.0;
+            highPass.a1 = 2.0 * (K * K - 1.0) / a0;
+            highPass.a2 = (1.0 - K / Q + K * K) / a0;
+        }
+    }
+    void resetHistory()
+    {
+        momCount.fill (0); momEnergy.fill (0.0);
+        stCount.fill (0); stEnergy.fill (0.0);
+        samplesSeen = 0;
+        hopCounter = 0;
+        truePeakMax = 0.0f;
+        truePeak.reset();
+        integratedLufs.store (-100.0f);
+        loudnessRange.store (0.0f);
+        truePeakDb.store (-100.0f);
+    }
+    static void addBlock (double meanEnergy, std::array<std::uint32_t, histBins>& count,
+                          std::array<double, histBins>& energy)
+    {
+        const auto l = energyToLufs (meanEnergy);
+        if (l <= histMinLufs)
+            return;
+        const auto b = (size_t) binFor (l);
+        ++count[b];
+        energy[b] += meanEnergy;
+    }
+    void updateIntegratedAndRange()
+    {
+        // Integrated: relative gate 10 LU below the mean of blocks above -70 LUFS.
+        double sumE = 0.0; std::uint64_t n = 0;
+        for (int b = 0; b < histBins; ++b) { sumE += momEnergy[(size_t) b]; n += momCount[(size_t) b]; }
+        if (n > 0)
+        {
+            const int g0 = binFor (energyToLufs (sumE / (double) n) - 10.0f);
+            double e = 0.0; std::uint64_t m = 0;
+            for (int b = g0; b < histBins; ++b) { e += momEnergy[(size_t) b]; m += momCount[(size_t) b]; }
+            integratedLufs.store (m > 0 ? energyToLufs (e / (double) m) : -100.0f);
+        }
+        // LRA (EBU Tech 3342): short-term values, relative gate -20 LU, 95th minus 10th percentile.
+        sumE = 0.0; n = 0;
+        for (int b = 0; b < histBins; ++b) { sumE += stEnergy[(size_t) b]; n += stCount[(size_t) b]; }
+        if (n == 0)
+            return;
+        const int g0 = binFor (energyToLufs (sumE / (double) n) - 20.0f);
+        std::uint64_t m = 0;
+        for (int b = g0; b < histBins; ++b) m += stCount[(size_t) b];
+        if (m == 0)
+            return;
+        const auto lowTarget = (std::uint64_t) std::ceil (0.10 * (double) m);
+        const auto highTarget = (std::uint64_t) std::ceil (0.95 * (double) m);
+        std::uint64_t cum = 0;
+        float low = lufsForBin (g0), high = low;
+        bool lowFound = false;
+        for (int b = g0; b < histBins; ++b)
+        {
+            cum += stCount[(size_t) b];
+            if (! lowFound && cum >= lowTarget) { low = lufsForBin (b); lowFound = true; }
+            if (cum >= highTarget) { high = lufsForBin (b); break; }
+        }
+        loudnessRange.store (juce::jmax (0.0f, high - low));
+    }
+    Biquad highPass, shelf;
+    TruePeakDetector truePeak;
     std::vector<float> energies;
-    double momentarySum = 0.0;
-    double shortSum = 0.0;
-    int writeIndex = 0;
-    int momentarySamples = 1;
-    int shortTermSamples = 1;
+    std::array<std::uint32_t, histBins> momCount {}, stCount {};
+    std::array<double, histBins> momEnergy {}, stEnergy {};
+    std::atomic<bool> historyResetRequested { false };
+    double momentarySum = 0.0, shortSum = 0.0;
+    std::int64_t samplesSeen = 0;
+    float truePeakMax = 0.0f;
+    int writeIndex = 0, momentarySamples = 1, shortTermSamples = 1, hopSamples = 4800, hopCounter = 0;
     double sampleRate = 48000.0;
 };
 

@@ -30,6 +30,10 @@ public:
     float getMomentaryLufs() const noexcept { return loudness.momentaryLufs.load(); }
     float getShortTermLufs() const noexcept { return loudness.shortTermLufs.load(); }
     float getGainReductionDb() const noexcept { return gainReductionDb.load(); }
+    float getIntegratedLufs() const noexcept { return loudness.integratedLufs.load(); }
+    float getLoudnessRange() const noexcept { return loudness.loudnessRange.load(); }
+    float getTruePeakDb() const noexcept { return loudness.truePeakDb.load(); }
+    void resetLoudnessHistory() noexcept { loudness.requestHistoryReset(); }
 
     double getSampleRate() const noexcept { return currentSampleRate; }
     int getLatencySamples() const noexcept { return latencySamples; }
