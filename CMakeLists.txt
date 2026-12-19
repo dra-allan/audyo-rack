@@ -33,8 +33,13 @@ if(APPLE)
     list(APPEND AUDYO_FORMATS AU)
 endif()
 
+# The HTML editor is embedded so the plugin has no runtime file dependencies.
+juce_add_binary_data(AudyoRackAssets
+    SOURCES
+        Resources/DrenchVMR.final.html)
+
 juce_add_plugin(AudyoRack
-    PRODUCT_NAME "Audyo Rack"
+    PRODUCT_NAME "DRENCH Audyo Rack"
     COMPANY_NAME "Audyo Machine"
     BUNDLE_ID "com.audyomachine.audyorack"
     PLUGIN_MANUFACTURER_CODE Audm
@@ -49,27 +54,24 @@ juce_add_plugin(AudyoRack
     AU_MAIN_TYPE kAudioUnitType_Effect)
 
 set(AUDYO_SOURCES
-    Source/Rack/Module.cpp
-    Source/Rack/ModulePanel.cpp
-    Source/Rack/RackEngine.cpp
-    Source/Rack/ModuleRegistry.cpp
-    Source/Rack/RackPresetManager.cpp
-    Source/Modules/ModuleCatalog.cpp
-    Source/Modules/CutModule.cpp
-    Source/Modules/SpaceModule.cpp
-    Source/Modules/MoveModule.cpp
-    Source/Modules/UnderwaterModule.cpp
-    Source/UI/AudyoRackLookAndFeel.cpp
-    Source/UI/ParamKnob.cpp
-    Source/UI/SlotView.cpp
+    Source/Drench/DrenchParameters.cpp
+    Source/Drench/DrenchModules.cpp
+    Source/Drench/DrenchEngine.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
 target_sources(AudyoRack PRIVATE ${AUDYO_SOURCES})
 
+if(APPLE)
+    set(AUDYO_WEB_BROWSER_VALUE 1)
+else()
+    # Linux CI/headless builds use the headless editor fallback.
+    set(AUDYO_WEB_BROWSER_VALUE 0)
+endif()
+
 target_compile_definitions(AudyoRack
     PUBLIC
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=${AUDYO_WEB_BROWSER_VALUE}
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_DISPLAY_SPLASH_SCREEN=0
@@ -77,6 +79,7 @@ target_compile_definitions(AudyoRack
 
 target_link_libraries(AudyoRack
     PRIVATE
+        AudyoRackAssets
         juce::juce_audio_processors
         juce::juce_audio_basics
         juce::juce_dsp
@@ -90,7 +93,7 @@ if(AUDYO_BUILD_TESTS)
 
     target_sources(AudyoRackTests PRIVATE
         ${AUDYO_SOURCES}
-        Tests/EngineTests.cpp)
+        Tests/DrenchTests.cpp)
 
     target_compile_definitions(AudyoRackTests
         PRIVATE
@@ -109,5 +112,5 @@ if(AUDYO_BUILD_TESTS)
             ${AUDYO_CONFIG_FLAGS_TARGET})
 
     enable_testing()
-    add_test(NAME AudyoRackEngineTests COMMAND AudyoRackTests)
+    add_test(NAME AudyoRackDrenchTests COMMAND AudyoRackTests)
 endif()

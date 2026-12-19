@@ -1,23 +1,174 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "Rack/ModuleRegistry.h"
 
 namespace audyo
 {
 
+namespace
+{
+float rawValueFor (const std::array<std::atomic<float>*, 63>& pointers, const char* id)
+{
+    const auto index = drench::parameterIndexForId (id);
+    if (index < 0 || index >= (int) pointers.size() || pointers[(size_t) index] == nullptr)
+        return 0.0f;
+
+    return pointers[(size_t) index]->load();
+}
+
+juce::String buildUiStateJSON (const juce::StringArray& order)
+{
+    juce::String json;
+    json << "{\"order\":[";
+
+    for (int i = 0; i < order.size(); ++i)
+    {
+        if (i > 0)
+            json << ",";
+        json << "\"" << order[i] << "\"";
+    }
+
+    json << "],\"bpm\":120,\"presetIndex\":0,\"activeSlot\":\"A\",\"snapshots\":{\"A\":null,\"B\":null},\"userPresets\":[]}";
+    return json;
+}
+} // namespace
+
 AudyoRackAudioProcessor::AudyoRackAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMETERS", drench::createParameterLayout()),
+      uiStateJSON (makeDefaultUiStateJSON())
 {
-    registerBuiltInModules (ModuleRegistry::getInstance());
+    refreshParameterPointers();
+    applyOrderFromJSON (uiStateJSON);
+    engine.setParameters (buildParameterState());
 }
 
 AudyoRackAudioProcessor::~AudyoRackAudioProcessor() = default;
 
+juce::String AudyoRackAudioProcessor::makeDefaultUiStateJSON()
+{
+    return "{\"order\":[\"tone\",\"movement\",\"space\",\"width\",\"underwater\",\"output\"],"
+           "\"bpm\":120,\"presetIndex\":0,\"activeSlot\":\"A\","
+           "\"snapshots\":{\"A\":null,\"B\":null},\"userPresets\":[]}";
+}
+
+void AudyoRackAudioProcessor::refreshParameterPointers()
+{
+    parameterPointers.fill (nullptr);
+    const auto& specs = drench::allParameters();
+
+    for (int i = 0; i < (int) specs.size() && i < (int) parameterPointers.size(); ++i)
+        parameterPointers[(size_t) i] = apvts.getRawParameterValue (specs[(size_t) i].id);
+}
+
+drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
+{
+    const auto f = [this] (const char* id)
+    {
+        return rawValueFor (parameterPointers, id);
+    };
+    const auto b = [&f] (const char* id)
+    {
+        return f (id) >= 0.5f;
+    };
+    const auto ci = [&f] (const char* id)
+    {
+        return juce::roundToInt (f (id));
+    };
+
+    drench::DrenchParamState s;
+
+    s.masterBypass = b ("master.bypass");
+
+    s.tone.enabled = b ("tone.enabled");
+    s.tone.lowCut = f ("tone.lowCut");
+    s.tone.highCut = f ("tone.highCut");
+    static constexpr int slopes[3] { 12, 24, 36 };
+    s.tone.slope = slopes[(size_t) juce::jlimit (0, 2, ci ("tone.slope"))];
+    s.tone.tilt = f ("tone.tilt");
+
+    s.movement.enabled = b ("movement.enabled");
+    s.movement.mix = f ("movement.mix");
+    s.movement.rate = f ("movement.rate");
+    static constexpr int voices[3] { 2, 4, 6 };
+    s.movement.voices = voices[(size_t) juce::jlimit (0, 2, ci ("movement.voices"))];
+    s.movement.detune = f ("movement.detune");
+    s.movement.spread = f ("movement.spread");
+
+    s.space.enabled = b ("space.enabled");
+    s.space.mix = f ("space.mix");
+    s.space.reverbType = juce::jlimit (0, 4, ci ("space.reverbType"));
+    s.space.delaySync = juce::jlimit (0, 4, ci ("space.delaySync"));
+    s.space.feedback = f ("space.feedback");
+    s.space.decay = f ("space.decay");
+    s.space.preDelay = f ("space.preDelay");
+
+    s.width.enabled = b ("width.enabled");
+    s.width.width = f ("width.width");
+    s.width.monoMaker = f ("width.monoMaker");
+    s.width.msBal = f ("width.msBal");
+    s.width.pan = f ("width.pan");
+
+    s.underwater.enabled = b ("underwater.enabled");
+    s.underwater.depth = f ("underwater.depth");
+    static constexpr int sweeps[5] { 0, 1, 2, 4, 8 };
+    s.underwater.sweepBars = sweeps[(size_t) juce::jlimit (0, 4, ci ("underwater.sweep"))];
+    s.underwater.resonance = f ("underwater.res");
+    s.underwater.drive = f ("underwater.drive");
+    s.underwater.curveLog = ci ("underwater.curve") == 0;
+
+    s.output.enabled = b ("output.enabled");
+    s.output.trim = f ("output.trim");
+    static constexpr float ceilings[4] { -0.1f, -0.3f, -1.0f, 0.0f };
+    s.output.ceiling = ceilings[(size_t) juce::jlimit (0, 3, ci ("output.ceiling"))];
+    s.output.lufsMomentary = ci ("output.lufsMode") == 0;
+    s.output.softClip = b ("output.softClip");
+    s.output.masterMix = f ("output.masterMix");
+    s.output.monoCheck = b ("output.monoCheck");
+
+    s.tapeDrive.enabled = b ("tapeDrive.enabled");
+    s.tapeDrive.drive = f ("tapeDrive.drive");
+    s.tapeDrive.tone = f ("tapeDrive.tone");
+    s.tapeDrive.speed = juce::jlimit (0, 2, ci ("tapeDrive.speed"));
+    s.tapeDrive.trim = f ("tapeDrive.trim");
+
+    s.glueComp.enabled = b ("glueComp.enabled");
+    s.glueComp.threshold = f ("glueComp.thresh");
+    static constexpr float ratios[3] { 2.0f, 4.0f, 10.0f };
+    s.glueComp.ratio = ratios[(size_t) juce::jlimit (0, 2, ci ("glueComp.ratio"))];
+    s.glueComp.attack = f ("glueComp.attack");
+    s.glueComp.release = f ("glueComp.release");
+    s.glueComp.makeup = f ("glueComp.makeup");
+
+    s.pump.enabled = b ("pump.enabled");
+    s.pump.depth = f ("pump.depth");
+    static constexpr float pumpRates[3] { 1.0f, 2.0f, 4.0f };
+    s.pump.rateBeats = pumpRates[(size_t) juce::jlimit (0, 2, ci ("pump.rate"))];
+    s.pump.shape = f ("pump.shape");
+    s.pump.mix = f ("pump.mix");
+
+    s.lofiDrift.enabled = b ("lofiDrift.enabled");
+    s.lofiDrift.wobble = f ("lofiDrift.wobble");
+    s.lofiDrift.noise = f ("lofiDrift.noise");
+    s.lofiDrift.bitCrush = f ("lofiDrift.bitCrush");
+    s.lofiDrift.lowPass = f ("lofiDrift.lowPass");
+
+    s.autoPan.enabled = b ("autoPan.enabled");
+    s.autoPan.depth = f ("autoPan.depth");
+    static constexpr float autoPanRates[4] { 0.5f, 1.0f, 2.0f, 4.0f };
+    s.autoPan.rateBeats = autoPanRates[(size_t) juce::jlimit (0, 3, ci ("autoPan.rate"))];
+    s.autoPan.phaseDegrees = f ("autoPan.phase");
+    s.autoPan.smooth = f ("autoPan.smooth");
+
+    return s;
+}
+
 void AudyoRackAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    engine.setParameters (buildParameterState());
+    applyOrderFromJSON (getUiStateJSON());
 }
 
 void AudyoRackAudioProcessor::releaseResources()
@@ -41,9 +192,14 @@ void AudyoRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     juce::ignoreUnused (midiMessages);
     juce::ScopedNoDenormals noDenormals;
 
-    ProcessContext context;
-    context.sampleRate = getSampleRate();
-    context.bpm = 120.0;
+    const auto totalInputChannels = getTotalNumInputChannels();
+    const auto totalOutputChannels = getTotalNumOutputChannels();
+
+    for (int ch = totalInputChannels; ch < totalOutputChannels; ++ch)
+        buffer.clear (ch, 0, buffer.getNumSamples());
+
+    drench::TransportState transport;
+    transport.bpm = 120.0;
 
     if (auto* playHead = getPlayHead())
     {
@@ -51,34 +207,143 @@ void AudyoRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         {
             if (const auto bpm = position->getBpm())
                 if (*bpm > 0.0)
-                    context.bpm = *bpm;
+                    transport.bpm = *bpm;
 
             if (const auto ppq = position->getPpqPosition())
             {
-                context.ppqPosition = *ppq;
-                context.hostPositionValid = true;
+                transport.ppqPosition = *ppq;
+                transport.hostPositionValid = true;
+                hostPpq.store (*ppq);
             }
 
-            if (const auto timeSamples = position->getTimeInSamples())
-                context.samplePosition = (double) *timeSamples;
-
-            context.isPlaying = position->getIsPlaying();
+            transport.isPlaying = position->getIsPlaying();
         }
     }
 
-    engine.process (buffer, context);
+    hostBpm.store (transport.bpm);
+    hostPlaying.store (transport.isPlaying);
+
+    engine.setParameters (buildParameterState());
+    engine.process (buffer, transport);
 }
 
 juce::AudioProcessorEditor* AudyoRackAudioProcessor::createEditor()
 {
+#if JUCE_WEB_BROWSER
     return new AudyoRackEditor (*this);
+#else
+    return new juce::GenericAudioProcessorEditor (*this);
+#endif
+}
+
+juce::String AudyoRackAudioProcessor::getUiStateJSON() const
+{
+    const juce::ScopedLock lock (uiStateLock);
+    return uiStateJSON;
+}
+
+juce::var AudyoRackAudioProcessor::getUiStateVar() const
+{
+    return juce::JSON::parse (getUiStateJSON());
+}
+
+void AudyoRackAudioProcessor::applyOrderFromJSON (const juce::String& json)
+{
+    const auto parsed = juce::JSON::parse (json);
+    if (auto* object = parsed.getDynamicObject())
+    {
+        const auto order = object->getProperty ("order");
+        if (order.isArray())
+        {
+            juce::StringArray ids;
+            for (const auto& item : *order.getArray())
+                ids.add (item.toString());
+
+            if (! ids.isEmpty())
+                engine.setOrder (ids);
+        }
+    }
+}
+
+void AudyoRackAudioProcessor::setUiStateJSON (const juce::String& json)
+{
+    {
+        const juce::ScopedLock lock (uiStateLock);
+        uiStateJSON = json.isNotEmpty() ? json : makeDefaultUiStateJSON();
+    }
+
+    applyOrderFromJSON (json);
+}
+
+juce::var AudyoRackAudioProcessor::getParameterValueForUI (juce::StringRef id) const
+{
+    const auto spec = drench::findParameter (id);
+    if (spec == nullptr)
+        return {};
+
+    const auto index = drench::parameterIndexForId (id);
+    if (! juce::isPositiveAndBelow (index, (int) parameterPointers.size())
+        || parameterPointers[(size_t) index] == nullptr)
+        return {};
+
+    const auto raw = parameterPointers[(size_t) index]->load();
+
+    switch (spec->type)
+    {
+        case drench::ParamType::boolValue:
+            return juce::var (raw >= 0.5f);
+
+        case drench::ParamType::choice:
+            return drench::choiceRawForIndex (*spec, juce::roundToInt (raw));
+
+        case drench::ParamType::floatValue:
+            return juce::var ((double) raw);
+    }
+
+    return {};
+}
+
+void AudyoRackAudioProcessor::setParameterFromUI (juce::StringRef id, const juce::var& value)
+{
+    const auto spec = drench::findParameter (id);
+    auto* parameter = apvts.getParameter (id);
+    if (spec == nullptr || parameter == nullptr)
+        return;
+
+    switch (spec->type)
+    {
+        case drench::ParamType::boolValue:
+        {
+            const auto on = value.isBool() ? (bool) value : value.isInt() || value.isDouble() ? ((double) value >= 0.5) : value.toString().equalsIgnoreCase ("true");
+            parameter->setValueNotifyingHost (on ? 1.0f : 0.0f);
+            break;
+        }
+
+        case drench::ParamType::choice:
+        {
+            const auto index = drench::choiceIndexForRaw (*spec, value);
+            if (index >= 0)
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 ((float) index));
+            break;
+        }
+
+        case drench::ParamType::floatValue:
+        {
+            const auto raw = value.isDouble() || value.isInt() ? (float) (double) value : value.toString().getFloatValue();
+            parameter->setValueNotifyingHost (parameter->convertTo0to1 (raw));
+            break;
+        }
+    }
 }
 
 void AudyoRackAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    const auto state = engine.createState();
+    juce::ValueTree wrapper ("DRENCH_STATE");
+    wrapper.setProperty ("version", 2, nullptr);
+    wrapper.setProperty ("uiState", getUiStateJSON(), nullptr);
+    wrapper.appendChild (apvts.copyState(), nullptr);
 
-    if (auto xml = state.createXml())
+    if (auto xml = wrapper.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -88,48 +353,59 @@ void AudyoRackAudioProcessor::setStateInformation (const void* data, int sizeInB
     if (xml == nullptr)
         return;
 
-    const auto state = juce::ValueTree::fromXml (*xml);
-    if (! state.isValid())
+    const auto tree = juce::ValueTree::fromXml (*xml);
+    if (! tree.isValid())
         return;
 
-    restoreRackState (state);
+    if (tree.hasType ("DRENCH_STATE"))
+    {
+        if (const auto params = tree.getChildWithName ("PARAMETERS"); params.isValid())
+            apvts.replaceState (params);
+
+        const auto ui = tree.getProperty ("uiState").toString();
+        if (ui.isNotEmpty())
+            setUiStateJSON (ui);
+    }
+    else if (tree.hasType ("PARAMETERS"))
+    {
+        apvts.replaceState (tree);
+    }
+    else if (tree.hasType ("AUDYORACK"))
+    {
+        migrateV1State (tree);
+    }
+
+    engine.setParameters (buildParameterState());
 }
 
-juce::File AudyoRackAudioProcessor::getPresetDirectory() const
+void AudyoRackAudioProcessor::migrateV1State (const juce::ValueTree& state)
 {
-    return RackPresetManager::getDefaultDirectory();
-}
+    juce::StringArray order;
 
-juce::String AudyoRackAudioProcessor::savePreset (const juce::String& presetName)
-{
-    const auto result = getPresetManager().save (presetName, engine.createState());
-    return result.failed() ? result.getErrorMessage() : juce::String();
-}
+    for (const auto& slot : state)
+    {
+        if (! slot.hasType ("SLOT"))
+            continue;
 
-juce::String AudyoRackAudioProcessor::loadPresetFile (const juce::File& presetFile)
-{
-    juce::ValueTree state;
-    const auto result = getPresetManager().load (presetFile, state);
-    if (result.failed())
-        return result.getErrorMessage();
+        const auto type = slot.getProperty ("type").toString();
+        juce::String mapped;
 
-    if (! restoreRackState (state))
-        return "Could not apply preset: no compatible modules found";
+        if (type == "cut") mapped = "tone";
+        else if (type == "move") mapped = "movement";
+        else if (type == "space") mapped = "space";
+        else if (type == "underwater") mapped = "underwater";
 
-    return {};
-}
+        if (mapped.isNotEmpty() && ! order.contains (mapped))
+            order.add (mapped);
+    }
 
-bool AudyoRackAudioProcessor::restoreRackState (const juce::ValueTree& state)
-{
-    const auto factory = [] (const juce::String& typeId) {
-        return ModuleRegistry::getInstance().create (typeId);
-    };
+    if (order.isEmpty())
+        order = { "tone", "movement", "space", "width", "underwater" };
 
-    const bool ok = engine.restoreState (state, factory);
-    if (ok)
-        sendChangeMessage();
+    if (! order.contains ("output"))
+        order.add ("output");
 
-    return ok;
+    setUiStateJSON (buildUiStateJSON (order));
 }
 
 } // namespace audyo

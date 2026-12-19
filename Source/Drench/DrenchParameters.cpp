@@ -1,0 +1,318 @@
+#include "DrenchParameters.h"
+
+#include <cmath>
+
+namespace drench
+{
+
+namespace
+{
+ChoiceSpec numberChoice (double raw, const char* label)
+{
+    return { juce::var (raw), juce::String (label) };
+}
+
+ChoiceSpec textChoice (const char* raw, const char* label)
+{
+    return { juce::var (raw), juce::String (label) };
+}
+
+bool rawValuesEqual (const juce::var& a, const juce::var& b)
+{
+    const auto aNumber = a.isInt() || a.isDouble();
+    const auto bNumber = b.isInt() || b.isDouble();
+
+    if (aNumber && bNumber)
+        return juce::approximatelyEqual ((double) a, (double) b);
+
+    return a.toString() == b.toString();
+}
+
+std::vector<ParamSpec> buildParameters()
+{
+    std::vector<ParamSpec> p;
+    p.reserve (63);
+
+    auto addFloat = [&p] (const char* id, const char* label, const char* unit,
+                          float minV, float maxV, float defV, bool log, int decimals)
+    {
+        ParamSpec s;
+        s.id = id;
+        s.label = label;
+        s.unit = unit;
+        s.type = ParamType::floatValue;
+        s.minValue = minV;
+        s.maxValue = maxV;
+        s.defaultRaw = defV;
+        s.logarithmic = log;
+        s.decimals = decimals;
+        p.push_back (std::move (s));
+    };
+
+    auto addBool = [&p] (const char* id, const char* label, bool defV)
+    {
+        ParamSpec s;
+        s.id = id;
+        s.label = label;
+        s.type = ParamType::boolValue;
+        s.minValue = 0.0f;
+        s.maxValue = 1.0f;
+        s.defaultRaw = defV ? 1.0f : 0.0f;
+        p.push_back (std::move (s));
+    };
+
+    auto addChoice = [&p] (const char* id, const char* label, const char* unit,
+                           std::vector<ChoiceSpec> choices, int defaultIndex, int decimals = 0)
+    {
+        ParamSpec s;
+        s.id = id;
+        s.label = label;
+        s.unit = unit;
+        s.type = ParamType::choice;
+        const int choiceCount = (int) choices.size();
+        s.minValue = 0.0f;
+        s.maxValue = (float) juce::jmax (0, choiceCount - 1);
+        s.decimals = decimals;
+        s.defaultChoiceIndex = juce::jlimit (0, juce::jmax (0, choiceCount - 1), defaultIndex);
+        s.choices = std::move (choices);
+        if (s.choices[(size_t) s.defaultChoiceIndex].rawValue.isDouble()
+            || s.choices[(size_t) s.defaultChoiceIndex].rawValue.isInt())
+            s.defaultRaw = (float) (double) s.choices[(size_t) s.defaultChoiceIndex].rawValue;
+        p.push_back (std::move (s));
+    };
+
+    addBool ("master.bypass", "Master Bypass", false);
+
+    // TONE
+    addBool ("tone.enabled", "Tone Active", true);
+    addFloat ("tone.lowCut", "LOW CUT", "Hz", 20.0f, 500.0f, 55.0f, true, 1);
+    addFloat ("tone.highCut", "HIGH CUT", "Hz", 1000.0f, 20000.0f, 16500.0f, true, 0);
+    addChoice ("tone.slope", "SLOPE", "dB/oct",
+               { numberChoice (12.0, "12dB"), numberChoice (24.0, "24dB"), numberChoice (36.0, "36dB") }, 1);
+    addFloat ("tone.tilt", "AIR / TILT", "dB", -6.0f, 6.0f, 0.0f, false, 1);
+
+    // MOVEMENT
+    addBool ("movement.enabled", "Movement Active", true);
+    addFloat ("movement.mix", "DEPTH / MIX", "%", 0.0f, 100.0f, 40.0f, false, 0);
+    addFloat ("movement.rate", "RATE", "Hz", 0.1f, 5.0f, 0.9f, true, 2);
+    addChoice ("movement.voices", "VOICES", "",
+               { numberChoice (2.0, "2"), numberChoice (4.0, "4"), numberChoice (6.0, "6") }, 1);
+    addFloat ("movement.detune", "DETUNE", "%", 0.0f, 100.0f, 28.0f, false, 0);
+    addFloat ("movement.spread", "SPREAD", "%", 0.0f, 100.0f, 75.0f, false, 0);
+
+    // SPACE
+    addBool ("space.enabled", "Space Active", true);
+    addFloat ("space.mix", "MIX", "%", 0.0f, 100.0f, 42.0f, false, 0);
+    addChoice ("space.reverbType", "REVERB TYPE", "",
+               { textChoice ("HALL", "HALL"), textChoice ("PLATE", "PLATE"),
+                 textChoice ("ROOM", "ROOM"), textChoice ("SHIMMER", "SHIMMER"),
+                 textChoice ("SPRING", "SPRING") }, 0);
+    addChoice ("space.delaySync", "DELAY SYNC", "",
+               { textChoice ("1/8", "1/8"), textChoice ("1/8D", "1/8D"),
+                 textChoice ("1/4", "1/4"), textChoice ("1/4D", "1/4D"),
+                 textChoice ("1/2", "1/2") }, 2);
+    addFloat ("space.feedback", "FEEDBACK", "%", 0.0f, 90.0f, 34.0f, false, 0);
+    addFloat ("space.decay", "DECAY", "s", 0.4f, 12.0f, 3.4f, true, 1);
+    addFloat ("space.preDelay", "PRE-DLY", "ms", 0.0f, 120.0f, 24.0f, false, 0);
+
+    // WIDTH
+    addBool ("width.enabled", "Width Active", true);
+    addFloat ("width.width", "WIDTH", "%", 0.0f, 200.0f, 118.0f, false, 0);
+    addFloat ("width.monoMaker", "MONO LF", "Hz", 20.0f, 300.0f, 110.0f, true, 0);
+    addFloat ("width.msBal", "M/S BAL", "%", -100.0f, 100.0f, 0.0f, false, 0);
+    addFloat ("width.pan", "PAN", "L/R", -100.0f, 100.0f, 0.0f, false, 0);
+
+    // UNDERWATER
+    addBool ("underwater.enabled", "Underwater Active", true);
+    addFloat ("underwater.depth", "DEPTH", "%", 0.0f, 100.0f, 48.0f, false, 0);
+    addChoice ("underwater.sweep", "SWEEP BARS", "bars",
+               { numberChoice (0.0, "OFF"), numberChoice (1.0, "1"), numberChoice (2.0, "2"),
+                 numberChoice (4.0, "4"), numberChoice (8.0, "8") }, 3);
+    addFloat ("underwater.res", "RES (Q)", "%", 0.0f, 100.0f, 28.0f, false, 0);
+    addFloat ("underwater.drive", "DRIVE", "%", 0.0f, 100.0f, 18.0f, false, 0);
+    addChoice ("underwater.curve", "CURVE", "",
+               { textChoice ("Log", "LOG"), textChoice ("Lin", "LIN") }, 0);
+
+    // OUTPUT
+    addBool ("output.enabled", "Output Active", true);
+    addFloat ("output.trim", "TRIM", "dB", -18.0f, 18.0f, 0.0f, false, 1);
+    addChoice ("output.ceiling", "CEILING", "dBFS",
+               { numberChoice (-0.1, "-0.1"), numberChoice (-0.3, "-0.3"),
+                 numberChoice (-1.0, "-1.0"), numberChoice (0.0, "OFF") }, 1);
+    addChoice ("output.lufsMode", "LUFS Mode", "",
+               { textChoice ("M", "M"), textChoice ("S", "S") }, 0);
+    addBool ("output.softClip", "SOFT CLIP", true);
+    addFloat ("output.masterMix", "WET / DRY", "%", 0.0f, 100.0f, 100.0f, false, 0);
+    addBool ("output.monoCheck", "MONO CHECK", false);
+
+    // TAPE DRIVE
+    addBool ("tapeDrive.enabled", "Tape Drive Active", true);
+    addFloat ("tapeDrive.drive", "DRIVE", "%", 0.0f, 100.0f, 40.0f, false, 0);
+    addFloat ("tapeDrive.tone", "TONE", "%", 0.0f, 100.0f, 52.0f, false, 0);
+    addChoice ("tapeDrive.speed", "SPEED (IPS)", "IPS",
+               { textChoice ("7.5", "7.5"), textChoice ("15", "15"), textChoice ("30", "30") }, 1);
+    addFloat ("tapeDrive.trim", "OUTPUT", "dB", -12.0f, 12.0f, 0.0f, false, 1);
+
+    // GLUE COMP
+    addBool ("glueComp.enabled", "Glue Comp Active", true);
+    addFloat ("glueComp.thresh", "THRESH", "dB", -40.0f, 0.0f, -18.0f, false, 1);
+    addChoice ("glueComp.ratio", "RATIO", "",
+               { textChoice ("2:1", "2:1"), textChoice ("4:1", "4:1"), textChoice ("10:1", "10:1") }, 1);
+    addFloat ("glueComp.attack", "ATTACK", "ms", 1.0f, 100.0f, 14.0f, true, 0);
+    addFloat ("glueComp.release", "RELEASE", "ms", 20.0f, 600.0f, 120.0f, true, 0);
+    addFloat ("glueComp.makeup", "MAKEUP", "dB", 0.0f, 18.0f, 2.5f, false, 1);
+
+    // PUMP
+    addBool ("pump.enabled", "Pump Active", true);
+    addFloat ("pump.depth", "DEPTH", "%", 0.0f, 100.0f, 58.0f, false, 0);
+    addChoice ("pump.rate", "RATE", "",
+               { textChoice ("1/4", "1/4"), textChoice ("1/2", "1/2"), textChoice ("1B", "1 BAR") }, 0);
+    addFloat ("pump.shape", "SHAPE", "%", 0.0f, 100.0f, 55.0f, false, 0);
+    addFloat ("pump.mix", "MIX", "%", 0.0f, 100.0f, 100.0f, false, 0);
+
+    // LO-FI DRIFT
+    addBool ("lofiDrift.enabled", "Lo-Fi Drift Active", true);
+    addFloat ("lofiDrift.wobble", "WOBBLE", "%", 0.0f, 100.0f, 42.0f, false, 0);
+    addFloat ("lofiDrift.noise", "NOISE", "%", 0.0f, 100.0f, 22.0f, false, 0);
+    addFloat ("lofiDrift.bitCrush", "BIT CRUSH", "bit", 4.0f, 16.0f, 12.0f, false, 0);
+    addFloat ("lofiDrift.lowPass", "LOW-PASS", "Hz", 1000.0f, 18000.0f, 10500.0f, true, 0);
+
+    // AUTO-PAN
+    addBool ("autoPan.enabled", "Auto-Pan Active", true);
+    addFloat ("autoPan.depth", "DEPTH", "%", 0.0f, 100.0f, 52.0f, false, 0);
+    addChoice ("autoPan.rate", "RATE", "",
+               { textChoice ("1/8", "1/8"), textChoice ("1/4", "1/4"),
+                 textChoice ("1/2", "1/2"), textChoice ("1B", "1B") }, 2);
+    addFloat ("autoPan.phase", "PHASE", "deg", 0.0f, 180.0f, 180.0f, false, 0);
+    addFloat ("autoPan.smooth", "SMOOTH", "%", 0.0f, 100.0f, 45.0f, false, 0);
+
+    return p;
+}
+
+} // namespace
+
+const juce::StringArray& moduleIds()
+{
+    static const juce::StringArray ids {
+        "tone", "movement", "space", "width", "underwater", "output",
+        "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan"
+    };
+    return ids;
+}
+
+const std::vector<ParamSpec>& allParameters()
+{
+    static const auto parameters = buildParameters();
+    return parameters;
+}
+
+const ParamSpec* findParameter (juce::StringRef id)
+{
+    for (const auto& spec : allParameters())
+        if (spec.id == id)
+            return &spec;
+
+    return nullptr;
+}
+
+int parameterIndexForId (juce::StringRef id)
+{
+    const auto& parameters = allParameters();
+    for (int i = 0; i < (int) parameters.size(); ++i)
+        if (parameters[(size_t) i].id == id)
+            return i;
+
+    return -1;
+}
+
+juce::NormalisableRange<float> makeLogRange (float minValue, float maxValue)
+{
+    return juce::NormalisableRange<float> (
+        minValue, maxValue,
+        [] (float start, float end, float norm)
+        {
+            return start * std::pow (end / start, juce::jlimit (0.0f, 1.0f, norm));
+        },
+        [] (float start, float end, float value)
+        {
+            const auto clamped = juce::jlimit (start, end, value);
+            return std::log (clamped / start) / std::log (end / start);
+        });
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    for (const auto& spec : allParameters())
+    {
+        const juce::ParameterID id { spec.id, 1 };
+
+        switch (spec.type)
+        {
+            case ParamType::floatValue:
+            {
+                auto range = spec.logarithmic
+                                 ? makeLogRange (spec.minValue, spec.maxValue)
+                                 : juce::NormalisableRange<float> (spec.minValue, spec.maxValue);
+                auto attributes = juce::AudioParameterFloatAttributes().withLabel (spec.unit);
+                layout.add (std::make_unique<juce::AudioParameterFloat> (
+                    id, spec.label, range, spec.defaultRaw, attributes));
+                break;
+            }
+
+            case ParamType::boolValue:
+                layout.add (std::make_unique<juce::AudioParameterBool> (
+                    id, spec.label, spec.defaultRaw >= 0.5f));
+                break;
+
+            case ParamType::choice:
+            {
+                juce::StringArray labels;
+                for (const auto& choice : spec.choices)
+                    labels.add (choice.label);
+
+                layout.add (std::make_unique<juce::AudioParameterChoice> (
+                    id, spec.label, labels, spec.defaultChoiceIndex));
+                break;
+            }
+        }
+    }
+
+    return layout;
+}
+
+int choiceIndexForRaw (const ParamSpec& spec, const juce::var& rawValue)
+{
+    for (int i = 0; i < (int) spec.choices.size(); ++i)
+        if (rawValuesEqual (spec.choices[(size_t) i].rawValue, rawValue))
+            return i;
+
+    return -1;
+}
+
+juce::var choiceRawForIndex (const ParamSpec& spec, int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) spec.choices.size()))
+        return {};
+
+    return spec.choices[(size_t) index].rawValue;
+}
+
+juce::var choiceRawForIndex (juce::StringRef id, int index)
+{
+    if (auto* spec = findParameter (id))
+        return choiceRawForIndex (*spec, index);
+
+    return {};
+}
+
+int choiceIndexForRaw (juce::StringRef id, const juce::var& rawValue)
+{
+    if (auto* spec = findParameter (id))
+        return choiceIndexForRaw (*spec, rawValue);
+
+    return -1;
+}
+
+} // namespace drench

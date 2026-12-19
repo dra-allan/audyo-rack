@@ -1,11 +1,15 @@
-// Minimal Linux VST3 host probe for Audyo Rack.
+// Minimal Linux VST3 host probe for DRENCH Audyo Rack.
 //
 // Loads the built VST3 shared object with dlopen, checks the factory and class
-// registration, then drives the plugin through setupProcessing/setActive/process:
-//   - empty rack pass-through
-//   - each built-in module restored from an XML state chunk and checked for
-//     its defining behaviour (CUT attenuation, SPACE tail, MOVE auto-pan,
-//     UNDERWATER host-synced open/closed sweep)
+// registration, restores DRENCH state chunks through the VST3 IComponent, then
+// drives the plugin through setupProcessing/setActive/process to verify:
+//   - bypass pass-through
+//   - TONE low-cut
+//   - SPACE tail
+//   - MOVEMENT stereo modulation
+//   - UNDERWATER host-synced open/closed sweep
+//   - OUTPUT limiter
+//   - GLUE COMP gain reduction
 //
 // Build and run with Scripts/run-vst3-probe.sh.
 
@@ -14,7 +18,9 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <map>
 #include <cmath>
+#include <algorithm>
 #include "pluginterfaces/base/ipluginbase.h"
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
@@ -54,6 +60,49 @@ struct MemStream : public IBStream
     tresult PLUGIN_API tell (int64* p) override { if (p) *p = pos; return kResultOk; }
 };
 
+static std::string xmlEscape (const std::string& text)
+{
+    std::string out;
+    for (char c : text)
+    {
+        if (c == '&') out += "&amp;";
+        else if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else if (c == '"') out += "&quot;";
+        else out.push_back (c);
+    }
+    return out;
+}
+
+static const char* kModuleIds[] = {
+    "tone", "movement", "space", "width", "underwater", "output",
+    "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan"
+};
+
+static std::string stateXml (std::map<std::string, std::string> overrides)
+{
+    std::map<std::string, std::string> params;
+    for (const auto* id : kModuleIds)
+        params[std::string (id) + ".enabled"] = "0.0";
+    params["master.bypass"] = "0.0";
+
+    for (auto& [key, value] : overrides)
+        params[key] = value;
+
+    const std::string uiState =
+        "{\"order\":[\"tone\",\"movement\",\"space\",\"width\",\"underwater\",\"output\","
+        "\"tapeDrive\",\"glueComp\",\"pump\",\"lofiDrift\",\"autoPan\"],"
+        "\"bpm\":120,\"presetIndex\":0,\"activeSlot\":\"A\","
+        "\"snapshots\":{\"A\":null,\"B\":null},\"userPresets\":[]}";
+
+    std::string xml = "<DRENCH_STATE version=\"2\" uiState=\"" + xmlEscape (uiState) + "\">";
+    xml += "<PARAMETERS id=\"PARAMETERS\">";
+    for (const auto& [key, value] : params)
+        xml += "<PARAM id=\"" + xmlEscape (key) + "\" value=\"" + xmlEscape (value) + "\"/>";
+    xml += "</PARAMETERS></DRENCH_STATE>";
+    return xml;
+}
+
 static std::vector<char> wrapState (const std::string& xml)
 {
     std::vector<char> out;
@@ -63,33 +112,6 @@ static std::vector<char> wrapState (const std::string& xml)
     out.insert (out.end(), xml.begin(), xml.end());
     out.push_back (0);
     return out;
-}
-
-static std::string cutXml()
-{
-    return "<AUDYORACK version=\"1\"><SLOT type=\"cut\" bypassed=\"0\" dryWet=\"1\">"
-           "<PARAM id=\"mode\" v=\"0\" n=\"0\"/><PARAM id=\"cutoff\" v=\"100\" n=\"0.004004\"/>"
-           "<PARAM id=\"resonance\" v=\"0\" n=\"0\"/><PARAM id=\"drive\" v=\"0\" n=\"0\"/></SLOT></AUDYORACK>";
-}
-static std::string spaceXml()
-{
-    return "<AUDYORACK version=\"1\"><SLOT type=\"space\" bypassed=\"0\" dryWet=\"0.4\">"
-           "<PARAM id=\"size\" v=\"0.8\" n=\"0.8\"/><PARAM id=\"damp\" v=\"0.2\" n=\"0.2\"/>"
-           "<PARAM id=\"width\" v=\"1\" n=\"1\"/><PARAM id=\"predelay\" v=\"5\" n=\"0.025\"/>"
-           "<PARAM id=\"tone\" v=\"12000\" n=\"0.66\"/></SLOT></AUDYORACK>";
-}
-static std::string moveXml()
-{
-    return "<AUDYORACK version=\"1\"><SLOT type=\"move\" bypassed=\"0\" dryWet=\"1\">"
-           "<PARAM id=\"rate\" v=\"2\" n=\"0.19\"/><PARAM id=\"depth\" v=\"1\" n=\"1\"/>"
-           "<PARAM id=\"shape\" v=\"0\" n=\"0\"/><PARAM id=\"stereo\" v=\"1\" n=\"1\"/></SLOT></AUDYORACK>";
-}
-static std::string underwaterXml()
-{
-    return "<AUDYORACK version=\"1\"><SLOT type=\"underwater\" bypassed=\"0\" dryWet=\"1\">"
-           "<PARAM id=\"division\" v=\"1\" n=\"0.142857\"/><PARAM id=\"shape\" v=\"2\" n=\"0.666667\"/>"
-           "<PARAM id=\"cutoff\" v=\"4000\" n=\"0.495\"/><PARAM id=\"depth\" v=\"3\" n=\"1\"/>"
-           "<PARAM id=\"resonance\" v=\"0\" n=\"0\"/></SLOT></AUDYORACK>";
 }
 
 using FactoryFn = IPluginFactory* (PLUGIN_API*)();
@@ -190,6 +212,14 @@ static double rms (const std::vector<float>& v, int start, int end)
     return n > 0 ? std::sqrt (s / n) : 0.0;
 }
 
+static std::vector<float> sine (int count, double frequency, float amplitude)
+{
+    std::vector<float> out ((size_t) count);
+    for (int i = 0; i < count; ++i)
+        out[(size_t) i] = amplitude * (float) std::sin (2.0 * 3.14159265358979 * frequency * i / 48000.0);
+    return out;
+}
+
 int main (int argc, char** argv)
 {
     if (argc < 2) return 2;
@@ -202,25 +232,30 @@ int main (int argc, char** argv)
     auto check = [&failures] (bool cond, const char* what) { std::printf ("%s: %s\n", cond ? "PASS" : "FAIL", what); if (! cond) ++failures; };
 
     {
-        Instance inst (factory, "");
+        Instance inst (factory, stateXml ({}));
         std::vector<float> inL (1024, 0.25f), inR (1024, -0.25f), outL, outR;
         bool ok = inst.ok && inst.process (inL, inR, outL, outR);
         check (ok && std::abs (outL[0] - 0.25f) < 1e-6f && std::abs (outR[0] + 0.25f) < 1e-6f,
-               "VST3 empty rack passes audio through unchanged");
+               "VST3 DRENCH state restores and disabled chain passes audio through");
     }
     {
-        Instance inst (factory, cutXml());
-        std::vector<float> inL (24000), inR (24000), outL, outR;
-        for (int i = 0; i < 24000; ++i)
-            inL[(size_t) i] = inR[(size_t) i] = 0.5f * std::sin (2.0 * 3.14159265358979 * 1000.0 * i / 48000.0);
-        const double inRms = rms (inL, 12000, 24000);
-        bool ok = inst.ok && inst.process (inL, inR, outL, outR);
+        Instance inst (factory, stateXml ({
+            { "tone.enabled", "1.0" }, { "tone.lowCut", "500" }, { "tone.highCut", "18000" },
+            { "tone.slope", "2" }, { "tone.tilt", "0" }
+        }));
+        auto in = sine (24000, 100.0, 0.5f);
+        std::vector<float> outL, outR;
+        bool ok = inst.ok && inst.process (in, in, outL, outR);
+        const double inRms = rms (in, 12000, 24000);
         const double outRms = rms (outL, 18000, 24000);
-        std::printf ("  cut: inRms=%.4f outRms=%.4f\n", inRms, outRms);
-        check (ok && outRms < inRms * 0.1, "VST3 CUT state restores and filters 1 kHz");
+        std::printf ("  tone: inRms=%.4f outRms=%.4f\n", inRms, outRms);
+        check (ok && outRms < inRms * 0.10, "VST3 TONE state restores and filters 100 Hz");
     }
     {
-        Instance inst (factory, spaceXml());
+        Instance inst (factory, stateXml ({
+            { "space.enabled", "1.0" }, { "space.mix", "100" }, { "space.feedback", "60" },
+            { "space.decay", "4" }, { "space.preDelay", "5" }, { "space.reverbType", "0" }
+        }));
         std::vector<float> inL (24000, 0.0f), inR (24000, 0.0f), outL, outR;
         inL[0] = 1.0f; inR[0] = 1.0f;
         bool ok = inst.ok && inst.process (inL, inR, outL, outR);
@@ -229,35 +264,71 @@ int main (int argc, char** argv)
         check (ok && tail > 1e-4, "VST3 SPACE state restores and leaves a reverb tail");
     }
     {
-        Instance inst (factory, moveXml());
-        std::vector<float> inL (48000, 1.0f), inR (48000, 1.0f), outL, outR;
-        bool ok = inst.ok && inst.process (inL, inR, outL, outR);
-        double maxSumErr = 0.0, maxDiff = 0.0;
+        Instance inst (factory, stateXml ({
+            { "movement.enabled", "1.0" }, { "movement.mix", "100" }, { "movement.rate", "2" },
+            { "movement.voices", "1" }, { "movement.detune", "50" }, { "movement.spread", "100" }
+        }));
+        auto in = sine (48000, 440.0, 0.5f);
+        std::vector<float> outL, outR;
+        bool ok = inst.ok && inst.process (in, in, outL, outR);
+        double maxDiff = 0.0;
         for (int i = 4800; i < 48000; ++i)
-        {
-            maxSumErr = std::max (maxSumErr, std::abs ((double) outL[(size_t) i] + outR[(size_t) i] - 1.0));
             maxDiff = std::max (maxDiff, std::abs ((double) outL[(size_t) i] - outR[(size_t) i]));
-        }
-        std::printf ("  move: maxSumErr=%.4f maxDiff=%.4f\n", maxSumErr, maxDiff);
-        check (ok && maxSumErr < 0.01 && maxDiff > 0.8, "VST3 MOVE state restores and auto-pans");
+        std::printf ("  movement: maxDiff=%.4f\n", maxDiff);
+        check (ok && maxDiff > 0.05, "VST3 MOVEMENT state restores and modulates stereo");
     }
     {
-        std::vector<float> inL (9600), inR (9600), outL, outR;
-        for (int i = 0; i < 9600; ++i)
-            inL[(size_t) i] = inR[(size_t) i] = 0.4f * std::sin (2.0 * 3.14159265358979 * 4000.0 * i / 48000.0);
-        const double inRms = rms (inL, 1200, 4800);
+        auto in = sine (9600, 4000.0, 0.4f);
+        std::vector<float> outL, outR;
+        const double inRms = rms (in, 2400, 9600);
         {
-            Instance inst (factory, underwaterXml());
-            bool ok = inst.ok && inst.process (inL, inR, outL, outR, 0.0);
-            std::printf ("  underwater closed: outRms=%.4f inRms=%.4f\n", rms (outL, 1200, 4800), inRms);
-            check (ok && rms (outL, 1200, 4800) < inRms * 0.1, "VST3 UNDERWATER closed at ppq 0");
+            Instance inst (factory, stateXml ({
+                { "underwater.enabled", "1.0" }, { "underwater.depth", "100" },
+                { "underwater.sweep", "3" }, { "underwater.drive", "0" },
+                { "underwater.resonance", "0" }, { "underwater.curve", "0" }
+            }));
+            bool ok = inst.ok && inst.process (in, in, outL, outR, 8.0);
+            std::printf ("  underwater closed: outRms=%.4f inRms=%.4f\n", rms (outL, 2400, 9600), inRms);
+            check (ok && rms (outL, 2400, 9600) < inRms * 0.5, "VST3 UNDERWATER closed at bar midpoint");
         }
         {
-            Instance inst (factory, underwaterXml());
-            bool ok = inst.ok && inst.process (inL, inR, outL, outR, 1.0);
-            std::printf ("  underwater open: outRms=%.4f inRms=%.4f\n", rms (outL, 1200, 4800), inRms);
-            check (ok && rms (outL, 1200, 4800) > inRms * 0.4, "VST3 UNDERWATER open at ppq 1 beat");
+            Instance inst (factory, stateXml ({
+                { "underwater.enabled", "1.0" }, { "underwater.depth", "100" },
+                { "underwater.sweep", "3" }, { "underwater.drive", "0" },
+                { "underwater.resonance", "0" }, { "underwater.curve", "0" }
+            }));
+            bool ok = inst.ok && inst.process (in, in, outL, outR, 0.0);
+            std::printf ("  underwater open: outRms=%.4f inRms=%.4f\n", rms (outL, 2400, 9600), inRms);
+            check (ok && rms (outL, 2400, 9600) > inRms * 0.8, "VST3 UNDERWATER open at bar start");
         }
+    }
+    {
+        Instance inst (factory, stateXml ({
+            { "output.enabled", "1.0" }, { "output.trim", "0" }, { "output.ceiling", "2" },
+            { "output.softClip", "0" }, { "output.masterMix", "100" }, { "output.monoCheck", "0" }
+        }));
+        auto in = sine (24000, 1000.0, 1.8f);
+        std::vector<float> outL, outR;
+        bool ok = inst.ok && inst.process (in, in, outL, outR);
+        float peak = 0.0f;
+        for (int i = 12000; i < 24000; ++i)
+            peak = std::max (peak, std::abs (outL[(size_t) i]));
+        std::printf ("  output: peak=%.4f\n", peak);
+        check (ok && peak < 0.95f, "VST3 OUTPUT limiter holds hot signal below ceiling");
+    }
+    {
+        Instance inst (factory, stateXml ({
+            { "glueComp.enabled", "1.0" }, { "glueComp.threshold", "-30" },
+            { "glueComp.ratio", "2" }, { "glueComp.attack", "1" }, { "glueComp.release", "20" },
+            { "glueComp.makeup", "0" }
+        }));
+        auto in = sine (24000, 440.0, 0.5f);
+        std::vector<float> outL, outR;
+        bool ok = inst.ok && inst.process (in, in, outL, outR);
+        const double inRms = rms (in, 12000, 24000);
+        const double outRms = rms (outL, 16000, 24000);
+        std::printf ("  glue: inRms=%.4f outRms=%.4f\n", inRms, outRms);
+        check (ok && outRms < inRms * 0.5, "VST3 GLUE COMP state restores and compresses");
     }
     factory->release();
     dlclose (handle);

@@ -1,0 +1,207 @@
+#include "DrenchEngine.h"
+#include "DrenchParameters.h"
+
+namespace drench
+{
+
+DrenchEngine::DrenchEngine()
+{
+    dryBuffer.setSize (2, 512, false, true, true);
+}
+
+void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
+{
+    currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+    maximumBlock = juce::jmax (1, maximumBlockSize);
+    dryBuffer.setSize (2, maximumBlock, false, true, true);
+
+    toneModule.prepare (currentSampleRate, maximumBlock);
+    movementModule.prepare (currentSampleRate, maximumBlock);
+    spaceModule.prepare (currentSampleRate, maximumBlock);
+    widthModule.prepare (currentSampleRate, maximumBlock);
+    underwaterModule.prepare (currentSampleRate, maximumBlock);
+    outputModule.prepare (currentSampleRate, maximumBlock);
+    tapeDriveModule.prepare (currentSampleRate, maximumBlock);
+    glueCompModule.prepare (currentSampleRate, maximumBlock);
+    pumpModule.prepare (currentSampleRate, maximumBlock);
+    lofiDriftModule.prepare (currentSampleRate, maximumBlock);
+    autoPanModule.prepare (currentSampleRate, maximumBlock);
+
+    bypassMix.reset (currentSampleRate, 0.01);
+    bypassMix.setCurrentAndTargetValue (0.0f);
+
+    loudness.prepare (currentSampleRate, maximumBlock);
+    isPrepared = true;
+}
+
+void DrenchEngine::reset()
+{
+    toneModule.reset();
+    movementModule.reset();
+    spaceModule.reset();
+    widthModule.reset();
+    underwaterModule.reset();
+    outputModule.reset();
+    tapeDriveModule.reset();
+    glueCompModule.reset();
+    pumpModule.reset();
+    lofiDriftModule.reset();
+    autoPanModule.reset();
+    loudness.reset();
+    bypassMix.setCurrentAndTargetValue (0.0f);
+    peakDbL.store (-60.0f);
+    peakDbR.store (-60.0f);
+    gainReductionDb.store (0.0f);
+}
+
+void DrenchEngine::releaseResources()
+{
+    reset();
+    isPrepared = false;
+}
+
+void DrenchEngine::setParameters (const DrenchParamState& newParameters)
+{
+    const juce::SpinLock::ScopedLockType lock (parameterLock);
+    currentParameters = newParameters;
+}
+
+DrenchParamState DrenchEngine::getParameters() const
+{
+    const juce::SpinLock::ScopedLockType lock (parameterLock);
+    return currentParameters;
+}
+
+void DrenchEngine::setOrder (const juce::StringArray& moduleIds)
+{
+    const auto& known = drench::moduleIds();
+    std::array<int, 11> newOrder {};
+    newOrder.fill (-1);
+    int count = 0;
+
+    for (const auto& id : moduleIds)
+    {
+        const auto index = known.indexOf (id);
+        if (index < 0)
+            continue;
+
+        bool duplicate = false;
+        for (int i = 0; i < count; ++i)
+            if (newOrder[(size_t) i] == index)
+                duplicate = true;
+
+        if (! duplicate && count < (int) newOrder.size())
+            newOrder[(size_t) count++] = index;
+    }
+
+    const juce::SpinLock::ScopedLockType lock (orderLock);
+    chainOrder = newOrder;
+    chainLength = count;
+}
+
+juce::StringArray DrenchEngine::getOrder() const
+{
+    const auto& known = drench::moduleIds();
+    juce::StringArray result;
+
+    const juce::SpinLock::ScopedLockType lock (orderLock);
+    for (int i = 0; i < chainLength; ++i)
+    {
+        const auto index = chainOrder[(size_t) i];
+        if (juce::isPositiveAndBelow (index, known.size()))
+            result.add (known[index]);
+    }
+
+    return result;
+}
+
+void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buffer,
+                                  const DrenchParamState& params, const TransportState& transport)
+{
+    switch (moduleIndex)
+    {
+        case 0: if (params.tone.enabled) toneModule.process (buffer, params.tone); break;
+        case 1: if (params.movement.enabled) movementModule.process (buffer, params.movement); break;
+        case 2: if (params.space.enabled) spaceModule.process (buffer, params.space, transport); break;
+        case 3: if (params.width.enabled) widthModule.process (buffer, params.width); break;
+        case 4: if (params.underwater.enabled) underwaterModule.process (buffer, params.underwater, transport); break;
+        case 5: if (params.output.enabled) outputModule.process (buffer, dryBuffer, params.output); break;
+        case 6: if (params.tapeDrive.enabled) tapeDriveModule.process (buffer, params.tapeDrive); break;
+        case 7: if (params.glueComp.enabled) glueCompModule.process (buffer, params.glueComp); break;
+        case 8: if (params.pump.enabled) pumpModule.process (buffer, params.pump, transport); break;
+        case 9: if (params.lofiDrift.enabled) lofiDriftModule.process (buffer, params.lofiDrift); break;
+        case 10: if (params.autoPan.enabled) autoPanModule.process (buffer, params.autoPan, transport); break;
+        default: break;
+    }
+}
+
+void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportState& transport)
+{
+    const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+
+    if (! isPrepared || numSamples <= 0 || numChannels <= 0)
+        return;
+
+    DrenchParamState params;
+    {
+        const juce::SpinLock::ScopedLockType lock (parameterLock);
+        params = currentParameters;
+    }
+
+    std::array<int, 11> order {};
+    int orderLength = 0;
+    {
+        const juce::SpinLock::ScopedLockType lock (orderLock);
+        order = chainOrder;
+        orderLength = chainLength;
+    }
+
+    const int dryChannels = juce::jmin (2, numChannels);
+    for (int ch = 0; ch < dryChannels; ++ch)
+        dryBuffer.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+    if (dryChannels == 1 && dryBuffer.getNumChannels() > 1)
+        dryBuffer.copyFrom (1, 0, buffer, 0, 0, numSamples);
+
+    for (int i = 0; i < orderLength; ++i)
+        if (order[(size_t) i] >= 0)
+            processModule (order[(size_t) i], buffer, params, transport);
+
+    bypassMix.setTargetValue (params.masterBypass ? 1.0f : 0.0f);
+
+    if (bypassMix.isSmoothing() || params.masterBypass)
+    {
+        const int channels = juce::jmin (2, numChannels);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const auto b = bypassMix.getNextValue();
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                auto* samples = buffer.getWritePointer (ch);
+                samples[i] = samples[i] * (1.0f - b) + dryBuffer.getSample (ch, i) * b;
+            }
+        }
+    }
+    else
+    {
+        bypassMix.setCurrentAndTargetValue (0.0f);
+    }
+
+    float maxL = 0.0f;
+    float maxR = 0.0f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        maxL = juce::jmax (maxL, std::abs (buffer.getSample (0, i)));
+        if (numChannels > 1)
+            maxR = juce::jmax (maxR, std::abs (buffer.getSample (1, i)));
+        else
+            maxR = maxL;
+    }
+
+    peakDbL.store (juce::jlimit (-60.0f, 6.0f, dsp::gainToDb (maxL)));
+    peakDbR.store (juce::jlimit (-60.0f, 6.0f, dsp::gainToDb (maxR)));
+    gainReductionDb.store (params.output.enabled ? outputModule.getGainReductionDb() : 0.0f);
+    loudness.process (buffer);
+}
+
+} // namespace drench

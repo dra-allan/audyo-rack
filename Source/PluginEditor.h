@@ -1,17 +1,17 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+
+#if JUCE_WEB_BROWSER
+#include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
-#include "UI/AudyoRackLookAndFeel.h"
-#include "UI/SlotView.h"
 
 namespace audyo
 {
 
-class RackCanvas;
-
 class AudyoRackEditor : public juce::AudioProcessorEditor,
-                        private juce::ChangeListener
+                        private juce::Timer,
+                        private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     explicit AudyoRackEditor (AudyoRackAudioProcessor& processorToEdit);
@@ -21,33 +21,30 @@ public:
     void resized() override;
 
 private:
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    void parameterChanged (const juce::String& parameterID, float newValue) override;
 
-    void rebuildSlots();
-    void updateCanvasSize();
-    void refreshPresetList (const juce::File& selectFile = {});
-    void showAddMenu();
-    void savePresetPrompt();
+    void handleReady (const juce::var& payload);
+    void handleParamBegin (const juce::var& payload);
+    void handleParam (const juce::var& payload);
+    void handleParamEnd (const juce::var& payload);
+    void handleUiState (const juce::var& payload);
 
-    void addModule (const juce::String& typeId);
-    void removeSlot (int index);
-    void moveSlot (int index, int delta);
-    void setSlotBypass (int index, bool bypassed);
-    void setSlotDryWet (int index, float wet);
-    void loadPresetFile (const juce::File& file);
+    void pushFullStateToWebView();
+    void pushUiStateToWebView();
+    void pushAllParameters();
+    void pushParameterToWebView (const juce::String& id, const juce::var& value);
+    void pushMeterData();
+    void pushHostTransport();
+    void evaluate (const juce::String& script);
 
     AudyoRackAudioProcessor& processor;
-    AudyoRackLookAndFeel lookAndFeel;
-
-    juce::TextButton saveButton { "SAVE PRESET" };
-    juce::ComboBox presetBox;
-    std::unique_ptr<RackCanvas> canvas;
-    juce::Viewport viewport;
-    std::vector<std::unique_ptr<SlotView>> slotViews;
-    juce::TextButton addButton { "+ ADD MODULE" };
-    juce::Array<juce::File> presetFiles;
+    std::unique_ptr<juce::WebBrowserComponent> webView;
+    bool pageLoaded = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudyoRackEditor)
 };
 
 } // namespace audyo
+
+#endif // JUCE_WEB_BROWSER

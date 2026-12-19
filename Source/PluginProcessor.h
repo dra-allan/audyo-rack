@@ -2,14 +2,15 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
-#include "Rack/RackEngine.h"
-#include "Rack/RackPresetManager.h"
+#include <array>
+#include <atomic>
+#include "Drench/DrenchEngine.h"
+#include "Drench/DrenchParameters.h"
 
 namespace audyo
 {
 
-class AudyoRackAudioProcessor : public juce::AudioProcessor,
-                                public juce::ChangeBroadcaster
+class AudyoRackAudioProcessor : public juce::AudioProcessor
 {
 public:
     AudyoRackAudioProcessor();
@@ -24,12 +25,12 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Audyo Rack"; }
+    const juce::String getName() const override { return "DRENCH Audyo Rack"; }
 
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
+    double getTailLengthSeconds() const override { return 12.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -40,22 +41,44 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    // Rack specific
-    RackEngine& getEngine() noexcept { return engine; }
-    const RackEngine& getEngine() const noexcept { return engine; }
+    // DRENCH
+    juce::AudioProcessorValueTreeState& getValueTreeState() noexcept { return apvts; }
+    const juce::AudioProcessorValueTreeState& getValueTreeState() const noexcept { return apvts; }
 
-    RackPresetManager getPresetManager() const { return RackPresetManager (getPresetDirectory()); }
-    juce::File getPresetDirectory() const;
+    drench::DrenchEngine& getEngine() noexcept { return engine; }
+    const drench::DrenchEngine& getEngine() const noexcept { return engine; }
 
-    /** Saves the current rack to the shared preset folder. Returns an error message, empty on success. */
-    juce::String savePreset (const juce::String& presetName);
-    /** Loads a preset file into the rack and notifies listeners. Returns an error message, empty on success. */
-    juce::String loadPresetFile (const juce::File& presetFile);
-    /** Applies a rack value tree and notifies listeners. */
-    bool restoreRackState (const juce::ValueTree& state);
+    juce::String getUiStateJSON() const;
+    void setUiStateJSON (const juce::String& json);
+    juce::var getUiStateVar() const;
+
+    /** Returns the UI-facing raw value (number, string or bool) for a parameter. */
+    juce::var getParameterValueForUI (juce::StringRef id) const;
+
+    /** Sets a parameter from a UI-facing raw value. */
+    void setParameterFromUI (juce::StringRef id, const juce::var& value);
+
+    double getHostBpm() const noexcept { return hostBpm.load(); }
+    double getHostPpq() const noexcept { return hostPpq.load(); }
+    bool isHostPlaying() const noexcept { return hostPlaying.load(); }
+
+    static juce::String makeDefaultUiStateJSON();
 
 private:
-    RackEngine engine;
+    drench::DrenchParamState buildParameterState() const;
+    void refreshParameterPointers();
+    void migrateV1State (const juce::ValueTree& state);
+    void applyOrderFromJSON (const juce::String& json);
+
+    juce::AudioProcessorValueTreeState apvts;
+    drench::DrenchEngine engine;
+    std::array<std::atomic<float>*, 63> parameterPointers {};
+    mutable juce::CriticalSection uiStateLock;
+    juce::String uiStateJSON;
+
+    std::atomic<double> hostBpm { 120.0 };
+    std::atomic<double> hostPpq { 0.0 };
+    std::atomic<bool> hostPlaying { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudyoRackAudioProcessor)
 };
