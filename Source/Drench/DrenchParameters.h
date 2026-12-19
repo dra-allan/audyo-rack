@@ -35,14 +35,14 @@ struct ParamSpec
     std::vector<ChoiceSpec> choices;
 };
 
-/** All 63 host parameters in manifest order. */
+/** All 119 host parameters in manifest order. */
 const std::vector<ParamSpec>& allParameters();
 
 const ParamSpec* findParameter (juce::StringRef id);
 
 int parameterIndexForId (juce::StringRef id);
 
-/** The IDs of the 11 rack modules, in factory order. */
+/** The IDs of the 17 rack modules in factory order. */
 const juce::StringArray& moduleIds();
 
 /** Creates the APVTS layout with exact log mappings and choice tables. */

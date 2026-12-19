@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 #include <atomic>
+#include <vector>
 #include "Drench/DrenchEngine.h"
 #include "Drench/DrenchParameters.h"
 
@@ -72,7 +73,7 @@ private:
 
     juce::AudioProcessorValueTreeState apvts;
     drench::DrenchEngine engine;
-    std::array<std::atomic<float>*, 63> parameterPointers {};
+    std::vector<std::atomic<float>*> parameterPointers;
     mutable juce::CriticalSection uiStateLock;
     juce::String uiStateJSON;
 

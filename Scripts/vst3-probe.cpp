@@ -3,13 +3,14 @@
 // Loads the built VST3 shared object with dlopen, checks the factory and class
 // registration, restores DRENCH state chunks through the VST3 IComponent, then
 // drives the plugin through setupProcessing/setActive/process to verify:
-//   - bypass pass-through
+//   - bypass pass-through after reported latency
 //   - TONE low-cut
 //   - SPACE tail
 //   - MOVEMENT stereo modulation
 //   - UNDERWATER host-synced open/closed sweep
 //   - OUTPUT limiter
 //   - GLUE COMP gain reduction
+//   - SUITE EQ and compressor
 //
 // Build and run with Scripts/run-vst3-probe.sh.
 
@@ -76,7 +77,8 @@ static std::string xmlEscape (const std::string& text)
 
 static const char* kModuleIds[] = {
     "tone", "movement", "space", "width", "underwater", "output",
-    "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan"
+    "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
+    "input", "eq", "comp", "gate", "transient", "deEsser"
 };
 
 static std::string stateXml (std::map<std::string, std::string> overrides)
@@ -90,7 +92,8 @@ static std::string stateXml (std::map<std::string, std::string> overrides)
         params[key] = value;
 
     const std::string uiState =
-        "{\"order\":[\"tone\",\"movement\",\"space\",\"width\",\"underwater\",\"output\","
+        "{\"order\":[\"input\",\"gate\",\"tone\",\"eq\",\"comp\",\"deEsser\",\"transient\","
+        "\"movement\",\"space\",\"width\",\"underwater\",\"output\","
         "\"tapeDrive\",\"glueComp\",\"pump\",\"lofiDrift\",\"autoPan\"],"
         "\"bpm\":120,\"presetIndex\":0,\"activeSlot\":\"A\","
         "\"snapshots\":{\"A\":null,\"B\":null},\"userPresets\":[]}";
@@ -235,8 +238,13 @@ int main (int argc, char** argv)
         Instance inst (factory, stateXml ({}));
         std::vector<float> inL (1024, 0.25f), inR (1024, -0.25f), outL, outR;
         bool ok = inst.ok && inst.process (inL, inR, outL, outR);
-        check (ok && std::abs (outL[0] - 0.25f) < 1e-6f && std::abs (outR[0] + 0.25f) < 1e-6f,
-               "VST3 DRENCH state restores and disabled chain passes audio through");
+        const int latency = inst.audioProc != nullptr ? (int) inst.audioProc->getLatencySamples() : 0;
+        std::printf ("  latency: %d samples\n", latency);
+        check (latency == 72, "VST3 reports 1.5 ms limiter latency");
+        check (ok && latency > 0 && latency < 1024
+               && std::abs (outL[(size_t) (latency + 500)] - 0.25f) < 1e-6f
+               && std::abs (outR[(size_t) (latency + 500)] + 0.25f) < 1e-6f,
+               "VST3 DRENCH state restores and disabled chain passes audio after latency");
     }
     {
         Instance inst (factory, stateXml ({
@@ -315,6 +323,35 @@ int main (int argc, char** argv)
             peak = std::max (peak, std::abs (outL[(size_t) i]));
         std::printf ("  output: peak=%.4f\n", peak);
         check (ok && peak < 0.95f, "VST3 OUTPUT limiter holds hot signal below ceiling");
+    }
+    {
+        Instance inst (factory, stateXml ({
+            { "eq.enabled", "1.0" }, { "eq.outGain", "0" },
+            { "eq.lsOn", "1" }, { "eq.lsFreq", "200" }, { "eq.lsGain", "12" }, { "eq.lsQ", "0.71" },
+            { "eq.b1On", "0" }, { "eq.b2On", "0" }, { "eq.hsOn", "0" }
+        }));
+        auto in = sine (24000, 50.0, 0.2f);
+        std::vector<float> outL, outR;
+        bool ok = inst.ok && inst.process (in, in, outL, outR);
+        const double inRms = rms (in, 12000, 24000);
+        const double outRms = rms (outL, 16000, 24000);
+        std::printf ("  suite eq: inRms=%.4f outRms=%.4f\n", inRms, outRms);
+        check (ok && outRms > inRms * 2.8 && outRms < inRms * 5.0,
+               "VST3 SUITE EQ state restores and boosts low shelf");
+    }
+    {
+        Instance inst (factory, stateXml ({
+            { "comp.enabled", "1.0" }, { "comp.thresh", "-30" }, { "comp.ratio", "10" },
+            { "comp.attack", "1" }, { "comp.release", "20" }, { "comp.knee", "0" },
+            { "comp.scHpf", "20" }, { "comp.mix", "100" }, { "comp.detect", "0" }, { "comp.makeup", "0" }
+        }));
+        auto in = sine (24000, 440.0, 0.5f);
+        std::vector<float> outL, outR;
+        bool ok = inst.ok && inst.process (in, in, outL, outR);
+        const double inRms = rms (in, 12000, 24000);
+        const double outRms = rms (outL, 16000, 24000);
+        std::printf ("  suite comp: inRms=%.4f outRms=%.4f\n", inRms, outRms);
+        check (ok && outRms < inRms * 0.2, "VST3 SUITE COMP state restores and compresses");
     }
     {
         Instance inst (factory, stateXml ({

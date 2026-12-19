@@ -7,6 +7,12 @@ namespace drench
 DrenchEngine::DrenchEngine()
 {
     dryBuffer.setSize (2, 512, false, true, true);
+    const int count = drench::moduleIds().size();
+    chainOrder.assign ((size_t) count, -1);
+    processOrder.assign ((size_t) count, -1);
+    chainLength = juce::jmin (6, count);
+    for (int i = 0; i < chainLength; ++i)
+        chainOrder[(size_t) i] = i;
 }
 
 void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
@@ -14,6 +20,12 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     maximumBlock = juce::jmax (1, maximumBlockSize);
     dryBuffer.setSize (2, maximumBlock, false, true, true);
+    latencySamples = juce::jmax (1, (int) (currentSampleRate * 0.0015));
+    for (auto& line : dryLatency)
+        line.prepare (latencySamples + 8);
+    for (auto& line : endpointLatency)
+        line.prepare (latencySamples + 8);
+    processOrder.assign (chainOrder.size(), -1);
 
     toneModule.prepare (currentSampleRate, maximumBlock);
     movementModule.prepare (currentSampleRate, maximumBlock);
@@ -26,6 +38,12 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     pumpModule.prepare (currentSampleRate, maximumBlock);
     lofiDriftModule.prepare (currentSampleRate, maximumBlock);
     autoPanModule.prepare (currentSampleRate, maximumBlock);
+    inputModule.prepare (currentSampleRate, maximumBlock);
+    eqModule.prepare (currentSampleRate, maximumBlock);
+    compModule.prepare (currentSampleRate, maximumBlock);
+    gateModule.prepare (currentSampleRate, maximumBlock);
+    transientModule.prepare (currentSampleRate, maximumBlock);
+    deEsserModule.prepare (currentSampleRate, maximumBlock);
 
     bypassMix.reset (currentSampleRate, 0.01);
     bypassMix.setCurrentAndTargetValue (0.0f);
@@ -47,6 +65,16 @@ void DrenchEngine::reset()
     pumpModule.reset();
     lofiDriftModule.reset();
     autoPanModule.reset();
+    inputModule.reset();
+    eqModule.reset();
+    compModule.reset();
+    gateModule.reset();
+    transientModule.reset();
+    deEsserModule.reset();
+    for (auto& line : dryLatency)
+        line.reset();
+    for (auto& line : endpointLatency)
+        line.reset();
     loudness.reset();
     bypassMix.setCurrentAndTargetValue (0.0f);
     peakDbL.store (-60.0f);
@@ -75,8 +103,7 @@ DrenchParamState DrenchEngine::getParameters() const
 void DrenchEngine::setOrder (const juce::StringArray& moduleIds)
 {
     const auto& known = drench::moduleIds();
-    std::array<int, 11> newOrder {};
-    newOrder.fill (-1);
+    std::vector<int> newOrder (chainOrder.size(), -1);
     int count = 0;
 
     for (const auto& id : moduleIds)
@@ -131,6 +158,12 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
         case 8: if (params.pump.enabled) pumpModule.process (buffer, params.pump, transport); break;
         case 9: if (params.lofiDrift.enabled) lofiDriftModule.process (buffer, params.lofiDrift); break;
         case 10: if (params.autoPan.enabled) autoPanModule.process (buffer, params.autoPan, transport); break;
+        case 11: if (params.input.enabled) inputModule.process (buffer, params.input); break;
+        case 12: if (params.eq.enabled) eqModule.process (buffer, params.eq); break;
+        case 13: if (params.comp.enabled) compModule.process (buffer, params.comp); break;
+        case 14: if (params.gate.enabled) gateModule.process (buffer, params.gate); break;
+        case 15: if (params.transient.enabled) transientModule.process (buffer, params.transient); break;
+        case 16: if (params.deEsser.enabled) deEsserModule.process (buffer, params.deEsser); break;
         default: break;
     }
 }
@@ -173,11 +206,10 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
         params = currentParameters;
     }
 
-    std::array<int, 11> order {};
     int orderLength = 0;
     {
         const juce::SpinLock::ScopedLockType lock (orderLock);
-        order = chainOrder;
+        std::copy (chainOrder.begin(), chainOrder.end(), processOrder.begin());
         orderLength = chainLength;
     }
 
@@ -187,9 +219,24 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
     if (dryChannels == 1 && dryBuffer.getNumChannels() > 1)
         dryBuffer.copyFrom (1, 0, buffer, 0, 0, numSamples);
 
+    bool outputProcessed = false;
     for (int i = 0; i < orderLength; ++i)
-        if (order[(size_t) i] >= 0)
-            processModule (order[(size_t) i], buffer, params, transport);
+    {
+        const auto moduleIndex = processOrder[(size_t) i];
+        if (moduleIndex >= 0)
+        {
+            if (moduleIndex == 5 && params.output.enabled)
+                outputProcessed = true;
+
+            processModule (moduleIndex, buffer, params, transport);
+        }
+    }
+
+    const bool limiterActive = outputProcessed && params.output.ceiling < 0.0f;
+    if (! limiterActive)
+        applyDelay (endpointLatency, buffer, juce::jmin (2, numChannels), numSamples);
+
+    applyDelay (dryLatency, dryBuffer, dryChannels, numSamples);
 
     bypassMix.setTargetValue (params.masterBypass ? 1.0f : 0.0f);
 
@@ -226,6 +273,26 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
     peakDbR.store (juce::jlimit (-60.0f, 6.0f, dsp::gainToDb (maxR)));
     gainReductionDb.store (params.output.enabled ? outputModule.getGainReductionDb() : 0.0f);
     loudness.process (buffer);
+}
+
+void DrenchEngine::applyDelay (std::array<dsp::DelayLine, 2>& lines, juce::AudioBuffer<float>& buffer,
+                               int channels, int samples)
+{
+    const int activeChannels = juce::jmin (channels, juce::jmin (2, buffer.getNumChannels()));
+    const int activeSamples = juce::jmin (samples, buffer.getNumSamples());
+
+    for (int ch = 0; ch < activeChannels; ++ch)
+    {
+        auto* data = buffer.getWritePointer (ch);
+        auto& line = lines[(size_t) ch];
+
+        for (int i = 0; i < activeSamples; ++i)
+        {
+            const auto input = data[i];
+            line.push (input);
+            data[i] = line.read ((float) latencySamples);
+        }
+    }
 }
 
 } // namespace drench

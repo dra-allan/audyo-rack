@@ -1,6 +1,13 @@
 #pragma once
 
 #include "DrenchDsp.h"
+#include "Suite/SuiteParams.h"
+#include "Suite/DrenchEq.h"
+#include "Suite/DrenchComp.h"
+#include "Suite/DrenchGate.h"
+#include "Suite/DrenchTransient.h"
+#include "Suite/DrenchInput.h"
+#include "Suite/DrenchDeEsser.h"
 
 namespace drench
 {
@@ -125,6 +132,12 @@ struct DrenchParamState
     PumpParams pump;
     LofiDriftParams lofiDrift;
     AutoPanParams autoPan;
+    InputParams input;
+    EqParams eq;
+    CompParams comp;
+    GateParams gate;
+    TransientParams transient;
+    DeEsserParams deEsser;
 };
 
 struct TransportState

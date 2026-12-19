@@ -6,7 +6,7 @@ namespace audyo
 
 namespace
 {
-float rawValueFor (const std::array<std::atomic<float>*, 63>& pointers, const char* id)
+float rawValueFor (const std::vector<std::atomic<float>*>& pointers, const char* id)
 {
     const auto index = drench::parameterIndexForId (id);
     if (index < 0 || index >= (int) pointers.size() || pointers[(size_t) index] == nullptr)
@@ -55,11 +55,11 @@ juce::String AudyoRackAudioProcessor::makeDefaultUiStateJSON()
 
 void AudyoRackAudioProcessor::refreshParameterPointers()
 {
-    parameterPointers.fill (nullptr);
     const auto& specs = drench::allParameters();
+    parameterPointers.assign (specs.size(), nullptr);
 
-    for (int i = 0; i < (int) specs.size() && i < (int) parameterPointers.size(); ++i)
-        parameterPointers[(size_t) i] = apvts.getRawParameterValue (specs[(size_t) i].id);
+    for (size_t i = 0; i < specs.size(); ++i)
+        parameterPointers[i] = apvts.getRawParameterValue (specs[i].id);
 }
 
 drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
@@ -161,12 +161,80 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.autoPan.phaseDegrees = f ("autoPan.phase");
     s.autoPan.smooth = f ("autoPan.smooth");
 
+    s.input.enabled = b ("input.enabled");
+    s.input.gainDb = f ("input.gain");
+    s.input.invert = b ("input.polarity");
+    s.input.pan = f ("input.pan");
+    s.input.mono = b ("input.mono");
+
+    s.eq.enabled = b ("eq.enabled");
+    s.eq.outGainDb = f ("eq.outGain");
+    static constexpr int eqSlopes[4] { 12, 24, 36, 48 };
+    const auto eqSlope = [&] (const char* id)
+    {
+        return eqSlopes[(size_t) juce::jlimit (0, 3, ci (id))];
+    };
+    s.eq.hp.on = b ("eq.hpOn");
+    s.eq.hp.freq = f ("eq.hpFreq");
+    s.eq.hp.slopeDbPerOct = eqSlope ("eq.hpSlope");
+    s.eq.lowShelf.on = b ("eq.lsOn");
+    s.eq.lowShelf.freq = f ("eq.lsFreq");
+    s.eq.lowShelf.gainDb = f ("eq.lsGain");
+    s.eq.lowShelf.q = f ("eq.lsQ");
+    s.eq.bell1.on = b ("eq.b1On");
+    s.eq.bell1.freq = f ("eq.b1Freq");
+    s.eq.bell1.gainDb = f ("eq.b1Gain");
+    s.eq.bell1.q = f ("eq.b1Q");
+    s.eq.bell2.on = b ("eq.b2On");
+    s.eq.bell2.freq = f ("eq.b2Freq");
+    s.eq.bell2.gainDb = f ("eq.b2Gain");
+    s.eq.bell2.q = f ("eq.b2Q");
+    s.eq.highShelf.on = b ("eq.hsOn");
+    s.eq.highShelf.freq = f ("eq.hsFreq");
+    s.eq.highShelf.gainDb = f ("eq.hsGain");
+    s.eq.highShelf.q = f ("eq.hsQ");
+    s.eq.lp.on = b ("eq.lpOn");
+    s.eq.lp.freq = f ("eq.lpFreq");
+    s.eq.lp.slopeDbPerOct = eqSlope ("eq.lpSlope");
+
+    s.comp.enabled = b ("comp.enabled");
+    s.comp.thresholdDb = f ("comp.thresh");
+    s.comp.ratio = f ("comp.ratio");
+    s.comp.attackMs = f ("comp.attack");
+    s.comp.releaseMs = f ("comp.release");
+    s.comp.kneeDb = f ("comp.knee");
+    s.comp.scHpfHz = f ("comp.scHpf");
+    s.comp.mixPct = f ("comp.mix");
+    s.comp.rmsDetect = ci ("comp.detect") == 1;
+    s.comp.makeupDb = f ("comp.makeup");
+
+    s.gate.enabled = b ("gate.enabled");
+    s.gate.thresholdDb = f ("gate.thresh");
+    s.gate.rangeDb = f ("gate.range");
+    s.gate.attackMs = f ("gate.attack");
+    s.gate.holdMs = f ("gate.hold");
+    s.gate.releaseMs = f ("gate.release");
+    s.gate.scHpfHz = f ("gate.scHpf");
+
+    s.transient.enabled = b ("transient.enabled");
+    s.transient.attack = f ("transient.attack");
+    s.transient.sustain = f ("transient.sustain");
+
+    s.deEsser.enabled = b ("deEsser.enabled");
+    s.deEsser.thresholdDb = f ("deEsser.thresh");
+    s.deEsser.freqHz = f ("deEsser.freq");
+    s.deEsser.ratio = f ("deEsser.ratio");
+    s.deEsser.attackMs = f ("deEsser.attack");
+    s.deEsser.releaseMs = f ("deEsser.release");
+    s.deEsser.mixPct = f ("deEsser.mix");
+
     return s;
 }
 
 void AudyoRackAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    setLatencySamples (engine.getLatencySamples());
     engine.setParameters (buildParameterState());
     applyOrderFromJSON (getUiStateJSON());
 }

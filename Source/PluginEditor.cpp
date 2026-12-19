@@ -107,7 +107,12 @@ void AudyoRackEditor::handleParamBegin (const juce::var& payload)
     {
         const auto id = object->getProperty ("id").toString();
         if (auto* parameter = processor.getValueTreeState().getParameter (id))
+        {
             parameter->beginChangeGesture();
+            const juce::ScopedLock lock (gestureLock);
+            if (! openGestures.contains (id))
+                openGestures.add (id);
+        }
     }
 }
 
@@ -125,6 +130,10 @@ void AudyoRackEditor::handleParamEnd (const juce::var& payload)
     if (auto* object = payload.getDynamicObject())
     {
         const auto id = object->getProperty ("id").toString();
+        {
+            const juce::ScopedLock lock (gestureLock);
+            openGestures.removeString (id);
+        }
         if (auto* parameter = processor.getValueTreeState().getParameter (id))
             parameter->endChangeGesture();
     }
@@ -230,6 +239,12 @@ void AudyoRackEditor::timerCallback()
 
 void AudyoRackEditor::parameterChanged (const juce::String& parameterID, float newValue)
 {
+    {
+        const juce::ScopedLock lock (gestureLock);
+        if (openGestures.contains (parameterID))
+            return;
+    }
+
     const auto spec = drench::findParameter (parameterID);
     if (spec == nullptr)
         return;

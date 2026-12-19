@@ -41,6 +41,8 @@ private:
     AudyoRackAudioProcessor& processor;
     std::unique_ptr<juce::WebBrowserComponent> webView;
     bool pageLoaded = false;
+    juce::CriticalSection gestureLock;
+    juce::StringArray openGestures;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudyoRackEditor)
 };

@@ -31,7 +31,7 @@ bool rawValuesEqual (const juce::var& a, const juce::var& b)
 std::vector<ParamSpec> buildParameters()
 {
     std::vector<ParamSpec> p;
-    p.reserve (63);
+    p.reserve (119);
 
     auto addFloat = [&p] (const char* id, const char* label, const char* unit,
                           float minV, float maxV, float defV, bool log, int decimals)
@@ -186,6 +186,8 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("autoPan.phase", "PHASE", "deg", 0.0f, 180.0f, 180.0f, false, 0);
     addFloat ("autoPan.smooth", "SMOOTH", "%", 0.0f, 100.0f, 45.0f, false, 0);
 
+#include "Suite/DrenchParameters.suite.inc"
+
     return p;
 }
 
@@ -195,7 +197,8 @@ const juce::StringArray& moduleIds()
 {
     static const juce::StringArray ids {
         "tone", "movement", "space", "width", "underwater", "output",
-        "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan"
+        "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
+        "input", "eq", "comp", "gate", "transient", "deEsser"
     };
     return ids;
 }

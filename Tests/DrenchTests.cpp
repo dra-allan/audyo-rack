@@ -90,6 +90,12 @@ void disableAll (drench::DrenchParamState& state)
     state.pump.enabled = false;
     state.lofiDrift.enabled = false;
     state.autoPan.enabled = false;
+    state.input.enabled = false;
+    state.eq.enabled = false;
+    state.comp.enabled = false;
+    state.gate.enabled = false;
+    state.transient.enabled = false;
+    state.deEsser.enabled = false;
 }
 
 drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, bool valid = true)
@@ -106,7 +112,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 63, "manifest has 63 parameters");
+    check ((int) specs.size() == 119, "manifest has 119 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -117,7 +123,10 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 63, "APVTS has 63 parameters");
+    check (processor.getParameters().size() == 119, "APVTS has 119 parameters");
+    check (drench::moduleIds().size() == 17, "manifest has 17 module ids");
+    check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
+    check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
 
     const auto lowCut = dynamic_cast<juce::AudioParameterFloat*> (processor.getValueTreeState().getParameter ("tone.lowCut"));
     check (lowCut != nullptr, "tone.lowCut is a float parameter");
@@ -155,6 +164,10 @@ void testParameterManifest()
     check (processor.getParameterValueForUI ("space.reverbType").toString() == "HALL", "space.reverbType UI raw is HALL");
     check (processor.getParameterValueForUI ("space.delaySync").toString() == "1/4", "space.delaySync UI raw is 1/4");
     checkClose ((double) processor.getParameterValueForUI ("output.ceiling"), -0.3, 0.0001, "output.ceiling UI raw is -0.3");
+    checkClose ((double) processor.getParameterValueForUI ("input.gain"), 0.0, 0.0001, "input.gain default is 0 dB");
+    check (processor.getParameterValueForUI ("eq.hpSlope").equals (12.0), "eq.hpSlope default is 12 dB/oct");
+    check (processor.getParameterValueForUI ("comp.detect").toString() == "PEAK", "comp.detect default is PEAK");
+    checkClose ((double) processor.getParameterValueForUI ("deEsser.freq"), 6500.0, 0.01, "deEsser.freq default is 6500 Hz");
 
     processor.setParameterFromUI ("tone.slope", juce::var (36.0));
     check (slope != nullptr && slope->getIndex() == 2, "tone.slope maps raw 36 to index 2");
@@ -167,12 +180,71 @@ void testParameterManifest()
 
     processor.setParameterFromUI ("tone.highCut", juce::var (12000.0));
     checkClose ((double) processor.getParameterValueForUI ("tone.highCut"), 12000.0, 0.01, "float parameter round trips");
+
+    processor.setParameterFromUI ("eq.hpSlope", juce::var (36.0));
+    check (processor.getParameterValueForUI ("eq.hpSlope").equals (36.0), "eq.hpSlope maps raw 36 dB/oct");
+    processor.setParameterFromUI ("comp.detect", juce::var ("RMS"));
+    check (processor.getParameterValueForUI ("comp.detect").toString() == "RMS", "comp.detect maps RMS");
+    processor.setParameterFromUI ("input.polarity", juce::var (true));
+    check ((bool) processor.getParameterValueForUI ("input.polarity"), "input.polarity bool round trips");
+
+    AudyoRackAudioProcessor mapped;
+    mapped.setParameterFromUI ("input.gain", juce::var (6.0));
+    mapped.setParameterFromUI ("input.polarity", juce::var (true));
+    mapped.setParameterFromUI ("input.pan", juce::var (-20.0));
+    mapped.setParameterFromUI ("input.mono", juce::var (true));
+    mapped.setParameterFromUI ("eq.hpOn", juce::var (true));
+    mapped.setParameterFromUI ("eq.hpFreq", juce::var (120.0));
+    mapped.setParameterFromUI ("eq.hpSlope", juce::var (36.0));
+    mapped.setParameterFromUI ("eq.lsGain", juce::var (3.5));
+    mapped.setParameterFromUI ("eq.b1Q", juce::var (2.0));
+    mapped.setParameterFromUI ("comp.thresh", juce::var (-24.0));
+    mapped.setParameterFromUI ("comp.ratio", juce::var (8.0));
+    mapped.setParameterFromUI ("comp.knee", juce::var (4.0));
+    mapped.setParameterFromUI ("comp.detect", juce::var ("RMS"));
+    mapped.setParameterFromUI ("comp.makeup", juce::var (2.0));
+    mapped.setParameterFromUI ("gate.hold", juce::var (80.0));
+    mapped.setParameterFromUI ("gate.range", juce::var (-40.0));
+    mapped.setParameterFromUI ("transient.attack", juce::var (40.0));
+    mapped.setParameterFromUI ("transient.sustain", juce::var (-30.0));
+    mapped.setParameterFromUI ("deEsser.freq", juce::var (5000.0));
+    mapped.setParameterFromUI ("deEsser.ratio", juce::var (6.0));
+
+    juce::AudioBuffer<float> silent (2, 512);
+    silent.clear();
+    juce::MidiBuffer midi;
+    mapped.prepareToPlay (48000.0, 512);
+    mapped.processBlock (silent, midi);
+    const auto mappedState = mapped.getEngine().getParameters();
+    checkClose (mappedState.input.gainDb, 6.0, 0.001, "input.gain maps to engine state");
+    check (mappedState.input.invert && mappedState.input.mono, "input booleans map to engine state");
+    checkClose (mappedState.input.pan, -20.0, 0.001, "input.pan maps to engine state");
+    check (mappedState.eq.hp.on && mappedState.eq.hp.slopeDbPerOct == 36, "eq.hp choice maps to engine state");
+    checkClose (mappedState.eq.lowShelf.gainDb, 3.5, 0.001, "eq.lsGain maps to engine state");
+    checkClose (mappedState.eq.bell1.q, 2.0, 0.001, "eq.b1Q maps to engine state");
+    checkClose (mappedState.comp.thresholdDb, -24.0, 0.001, "comp.thresh maps to engine state");
+    check (mappedState.comp.rmsDetect, "comp.detect RMS maps to engine state");
+    checkClose (mappedState.comp.makeupDb, 2.0, 0.001, "comp.makeup maps to engine state");
+    checkClose (mappedState.gate.holdMs, 80.0, 0.001, "gate.hold maps to engine state");
+    checkClose (mappedState.gate.rangeDb, -40.0, 0.001, "gate.range maps to engine state");
+    checkClose (mappedState.transient.attack, 40.0, 0.001, "transient.attack maps to engine state");
+    checkClose (mappedState.transient.sustain, -30.0, 0.001, "transient.sustain maps to engine state");
+    checkClose (mappedState.deEsser.freqHz, 5000.0, 0.001, "deEsser.freq maps to engine state");
+    checkClose (mappedState.deEsser.ratio, 6.0, 0.001, "deEsser.ratio maps to engine state");
 }
 
 void testEngineBasics()
 {
     constexpr double sr = 48000.0;
     constexpr int block = 4096;
+
+    {
+        AudyoRackAudioProcessor processor;
+        processor.prepareToPlay (sr, 512);
+        check (processor.getLatencySamples() == (int) (sr * 0.0015),
+               "processor reports 1.5 ms lookahead latency to the host");
+        processor.releaseResources();
+    }
 
     // Pure bypass with every module disabled.
     {
@@ -183,12 +255,14 @@ void testEngineBasics()
         disableAll (state);
         engine.setParameters (state);
 
+        const int latency = engine.getLatencySamples();
+        check (latency == (int) (sr * 0.0015), "engine reports 1.5 ms limiter latency");
         auto input = makeSine (2, block, 440.0, sr, 0.4f);
         auto output = input;
         engine.process (output, makeTransport());
         check (isFinite (output), "disabled engine output is finite");
-        check (std::abs (output.getSample (0, 2000) - input.getSample (0, 2000)) < 1e-6f,
-               "disabled chain passes audio unchanged");
+        check (std::abs (output.getSample (0, 2000) - input.getSample (0, 2000 - latency)) < 1e-6f,
+               "disabled chain passes audio unchanged after reported latency");
     }
 
     // Master bypass crossfades back to input.
@@ -201,10 +275,36 @@ void testEngineBasics()
         state.masterBypass = true;
         engine.setParameters (state);
 
+        const int latency = engine.getLatencySamples();
         auto input = makeSine (2, block, 440.0, sr, 0.4f);
         auto output = input;
         engine.process (output, makeTransport());
-        checkClose ((double) output.getSample (0, block - 1), (double) input.getSample (0, block - 1), 1e-6, "master bypass settles to dry");
+        checkClose ((double) output.getSample (0, block - 1), (double) input.getSample (0, block - 1 - latency), 1e-6, "master bypass settles to dry");
+    }
+
+    // Master bypass stays aligned when the output limiter's lookahead is active.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "output" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.masterBypass = true;
+        state.output.enabled = true;
+        state.output.trim = 0.0f;
+        state.output.ceiling = -0.3f;
+        state.output.softClip = false;
+        state.output.masterMix = 100.0f;
+        state.output.monoCheck = false;
+        engine.setParameters (state);
+
+        auto input = makeSine (2, block, 440.0, sr, 0.4f);
+        auto output = input;
+        engine.process (output, makeTransport());
+        const int latency = engine.getLatencySamples();
+        checkClose ((double) output.getSample (0, block - 1),
+                    (double) input.getSample (0, block - 1 - latency), 1e-5,
+                    "master bypass with active limiter matches delayed input");
     }
 
     // Tone low-cut attenuates low frequencies.
@@ -460,6 +560,336 @@ void testEngineBasics()
     }
 }
 
+void testSuiteModules()
+{
+    constexpr double sr = 48000.0;
+    constexpr int block = 8192;
+
+    // Input stage: gain, pan, mono sum, polarity and mono-buffer safety.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "input" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.input.enabled = true;
+        state.input.gainDb = 6.0f;
+        engine.setParameters (state);
+
+        auto output = makeSine (2, block, 440.0, sr, 0.25f);
+        const auto before = output;
+        engine.process (output, makeTransport());
+        const double inRms = rms (before, 0, block / 2, block);
+        const double outRms = rms (output, 0, block / 2, block);
+        check (isFinite (output), "input stage output is finite");
+        checkClose (outRms / inRms, 2.0, 0.03, "input +6 dB doubles level");
+
+        state.input.gainDb = 0.0f;
+        state.input.pan = 100.0f;
+        engine.setParameters (state);
+        auto panned = makeSine (2, block, 440.0, sr, 0.25f);
+        engine.process (panned, makeTransport());
+        check (rms (panned, 0, block / 2, block) < rms (panned, 1, block / 2, block) * 0.05,
+               "input full-right pan removes left channel");
+        checkClose (rms (panned, 1, block / 2, block) / (0.25 / std::sqrt (2.0)), std::sqrt (2.0), 0.05,
+                    "input equal-power pan is unity at centre and sqrt(2) at hard right");
+
+        state.input.pan = 0.0f;
+        state.input.mono = true;
+        engine.setParameters (state);
+        auto monoSum = makeConstant (2, block, 0.5f, -0.5f);
+        engine.process (monoSum, makeTransport());
+        check (rms (monoSum, 0, block / 2, block) < 1e-4f, "input mono sum cancels opposite channels");
+
+        state.input.mono = false;
+        state.input.invert = true;
+        engine.setParameters (state);
+        auto polarity = makeConstant (2, block, 0.25f, 0.25f);
+        engine.process (polarity, makeTransport());
+        checkClose ((double) polarity.getSample (0, block - 1), -0.25, 0.002, "input polarity inverts phase");
+
+        state.input.invert = false;
+        state.input.gainDb = 6.0f;
+        engine.setParameters (state);
+        auto monoBuffer = makeSine (1, block, 440.0, sr, 0.25f);
+        engine.process (monoBuffer, makeTransport());
+        check (isFinite (monoBuffer), "input stage mono buffer is finite");
+        checkClose (rms (monoBuffer, 0, block / 2, block) / (0.25 / std::sqrt (2.0)), 2.0, 0.03,
+                    "input stage works on a mono buffer");
+    }
+
+    // EQ: low shelf boost, high-pass attenuation, 48 dB/oct slope, output gain.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "eq" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.eq.enabled = true;
+        state.eq.lowShelf.on = true;
+        state.eq.lowShelf.freq = 200.0f;
+        state.eq.lowShelf.gainDb = 12.0f;
+        state.eq.lowShelf.q = 0.71f;
+        engine.setParameters (state);
+
+        auto low = makeSine (2, block, 50.0, sr, 0.2f);
+        engine.process (low, makeTransport());
+        const double lowRms = rms (low, 0, block / 2, block);
+        check (isFinite (low), "EQ output is finite");
+        check (lowRms > (0.2 / std::sqrt (2.0)) * 2.8, "EQ low shelf boosts 50 Hz by roughly 12 dB");
+        check (lowRms < (0.2 / std::sqrt (2.0)) * 5.0, "EQ low shelf boost stays near +12 dB");
+
+        drench::DrenchEngine hp;
+        hp.prepare (sr, block);
+        hp.setOrder ({ "eq" });
+        drench::DrenchParamState hpState;
+        disableAll (hpState);
+        hpState.eq.enabled = true;
+        hpState.eq.hp.on = true;
+        hpState.eq.hp.freq = 1000.0f;
+        hpState.eq.hp.slopeDbPerOct = 12;
+        hp.setParameters (hpState);
+        auto hpOut = makeSine (2, block, 100.0, sr, 0.5f);
+        hp.process (hpOut, makeTransport());
+        const double hpRms = rms (hpOut, 0, block / 2, block);
+        check (isFinite (hpOut), "EQ high-pass output is finite");
+        check (hpRms < (0.5 / std::sqrt (2.0)) * 0.1, "EQ 12 dB/oct high-pass attenuates 100 Hz");
+
+        drench::DrenchEngine steep;
+        steep.prepare (sr, block);
+        steep.setOrder ({ "eq" });
+        drench::DrenchParamState steepState;
+        disableAll (steepState);
+        steepState.eq.enabled = true;
+        steepState.eq.hp.on = true;
+        steepState.eq.hp.freq = 1000.0f;
+        steepState.eq.hp.slopeDbPerOct = 48;
+        steep.setParameters (steepState);
+        auto steepOut = makeSine (2, block, 100.0, sr, 0.5f);
+        steep.process (steepOut, makeTransport());
+        const double steepRms = rms (steepOut, 0, block / 2, block);
+        check (isFinite (steepOut), "EQ 48 dB/oct high-pass output is finite");
+        check (steepRms < hpRms * 0.1, "EQ 48 dB/oct slope attenuates more than 12 dB/oct");
+
+        drench::DrenchEngine gain;
+        gain.prepare (sr, block);
+        gain.setOrder ({ "eq" });
+        drench::DrenchParamState gainState;
+        disableAll (gainState);
+        gainState.eq.enabled = true;
+        gainState.eq.outGainDb = 6.0f;
+        gain.setParameters (gainState);
+        auto gainOut = makeSine (2, block, 440.0, sr, 0.25f);
+        gain.process (gainOut, makeTransport());
+        checkClose (rms (gainOut, 0, block / 2, block) / (0.25 / std::sqrt (2.0)), 2.0, 0.03,
+                    "EQ output gain applies +6 dB");
+
+        auto monoEq = makeSine (1, block, 440.0, sr, 0.25f);
+        engine.process (monoEq, makeTransport());
+        check (isFinite (monoEq), "EQ processes a mono buffer");
+    }
+
+    // Compressor: peak detection, ratio/knee, parallel mix, makeup and RMS mode.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "comp" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.comp.enabled = true;
+        state.comp.thresholdDb = -30.0f;
+        state.comp.ratio = 10.0f;
+        state.comp.attackMs = 1.0f;
+        state.comp.releaseMs = 20.0f;
+        state.comp.kneeDb = 0.0f;
+        state.comp.scHpfHz = 20.0f;
+        state.comp.mixPct = 100.0f;
+        state.comp.rmsDetect = false;
+        state.comp.makeupDb = 0.0f;
+        engine.setParameters (state);
+
+        auto hot = makeSine (2, block, 440.0, sr, 0.5f);
+        const auto hotInput = hot;
+        engine.process (hot, makeTransport());
+        const double hotInRms = rms (hotInput, 0, block / 2, block);
+        const double hotOutRms = rms (hot, 0, block / 2, block);
+        check (isFinite (hot), "compressor output is finite");
+        check (hotOutRms < hotInRms * 0.2, "compressor reduces a hot sine with zero makeup");
+
+        state.comp.mixPct = 0.0f;
+        engine.setParameters (state);
+        auto parallel = makeSine (2, block, 440.0, sr, 0.5f);
+        engine.process (parallel, makeTransport());
+        checkClose (rms (parallel, 0, block / 2, block), hotInRms, 0.01, "compressor mix 0 is dry");
+
+        state.comp.mixPct = 100.0f;
+        state.comp.thresholdDb = 0.0f;
+        state.comp.makeupDb = 6.0f;
+        engine.setParameters (state);
+        auto makeup = makeSine (2, block, 440.0, sr, 0.1f);
+        engine.process (makeup, makeTransport());
+        checkClose (rms (makeup, 0, block / 2, block) / (0.1 / std::sqrt (2.0)), 2.0, 0.04,
+                    "compressor makeup applies below threshold");
+
+        state.comp.thresholdDb = -30.0f;
+        state.comp.makeupDb = 0.0f;
+        state.comp.rmsDetect = true;
+        engine.setParameters (state);
+        auto rmsMode = makeSine (2, block, 440.0, sr, 0.5f);
+        engine.process (rmsMode, makeTransport());
+        check (isFinite (rmsMode), "compressor RMS mode is finite");
+        check (rms (rmsMode, 0, block / 2, block) < hotInRms * 0.5, "compressor RMS mode still compresses");
+
+        auto monoComp = makeSine (1, block, 440.0, sr, 0.5f);
+        engine.process (monoComp, makeTransport());
+        check (isFinite (monoComp), "compressor processes a mono buffer");
+        check (rms (monoComp, 0, block / 2, block) < hotInRms * 0.5, "compressor compresses a mono buffer once");
+    }
+
+    // Gate: closed on quiet input, open on loud input, mono-safe.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "gate" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.gate.enabled = true;
+        state.gate.thresholdDb = -40.0f;
+        state.gate.rangeDb = -60.0f;
+        state.gate.attackMs = 0.5f;
+        state.gate.holdMs = 0.0f;
+        state.gate.releaseMs = 10.0f;
+        state.gate.scHpfHz = 20.0f;
+        engine.setParameters (state);
+
+        auto quiet = makeConstant (2, block, 0.003f, -0.003f);
+        engine.process (quiet, makeTransport());
+        check (isFinite (quiet), "gate output is finite");
+        check (rms (quiet, 0, block / 2, block) < 0.003f * 0.01f, "gate closes on quiet input");
+
+        auto loud = makeConstant (2, block, 0.5f, -0.5f);
+        engine.process (loud, makeTransport());
+        checkClose (rms (loud, 0, block / 2, block), 0.5, 0.02, "gate opens on loud input");
+
+        auto monoGate = makeConstant (1, block, 0.5f, 0.0f);
+        engine.process (monoGate, makeTransport());
+        check (isFinite (monoGate), "gate processes a mono buffer");
+        checkClose (rms (monoGate, 0, block / 2, block), 0.5, 0.02, "gate mono buffer opens");
+    }
+
+    // Transient shaper: attack lifts an onset, sustain lifts a decay tail.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "transient" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.transient.enabled = true;
+        state.transient.attack = 100.0f;
+        state.transient.sustain = 0.0f;
+        engine.setParameters (state);
+
+        auto onset = makeConstant (2, block, 0.2f, 0.2f);
+        engine.process (onset, makeTransport());
+        float maxOnset = 0.0f;
+        for (int i = 0; i < 1000; ++i)
+            maxOnset = juce::jmax (maxOnset, std::abs (onset.getSample (0, i)));
+        check (isFinite (onset), "transient attack output is finite");
+        check (maxOnset > 0.25f, "transient attack lifts an onset above input");
+
+        state.transient.attack = 0.0f;
+        state.transient.sustain = 100.0f;
+        engine.setParameters (state);
+        auto tail = makeConstant (2, block, 0.5f, 0.5f);
+        for (int i = 2000; i < block; ++i)
+        {
+            tail.setSample (0, i, 0.05f);
+            tail.setSample (1, i, 0.05f);
+        }
+        engine.process (tail, makeTransport());
+        float maxTail = 0.0f;
+        for (int i = 2500; i < 6000; ++i)
+            maxTail = juce::jmax (maxTail, std::abs (tail.getSample (0, i)));
+        check (maxTail > 0.075f, "transient sustain lifts a decay tail above input");
+
+        state.transient.attack = 0.0f;
+        state.transient.sustain = 0.0f;
+        engine.setParameters (state);
+        auto flat = makeConstant (2, block, 0.2f, 0.2f);
+        engine.process (flat, makeTransport());
+        checkClose (rms (flat, 0, block / 2, block), 0.2, 0.001, "transient at zero is transparent");
+
+        auto monoTransient = makeConstant (1, block, 0.2f, 0.2f);
+        engine.process (monoTransient, makeTransport());
+        check (isFinite (monoTransient), "transient processes a mono buffer");
+    }
+
+    // De-esser: compresses the selected band, leaves other frequencies alone.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "deEsser" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.deEsser.enabled = true;
+        state.deEsser.thresholdDb = -30.0f;
+        state.deEsser.freqHz = 6000.0f;
+        state.deEsser.ratio = 8.0f;
+        state.deEsser.attackMs = 0.5f;
+        state.deEsser.releaseMs = 20.0f;
+        state.deEsser.mixPct = 100.0f;
+        engine.setParameters (state);
+
+        auto sibilant = makeSine (2, block, 6000.0, sr, 0.5f);
+        engine.process (sibilant, makeTransport());
+        const double sibilantIn = 0.5 / std::sqrt (2.0);
+        check (isFinite (sibilant), "de-esser output is finite");
+        check (rms (sibilant, 0, block / 2, block) < sibilantIn * 0.4,
+               "de-esser attenuates its target band");
+
+        auto body = makeSine (2, block, 200.0, sr, 0.5f);
+        engine.process (body, makeTransport());
+        const double bodyRms = rms (body, 0, block / 2, block);
+        checkClose (bodyRms / (0.5 / std::sqrt (2.0)), 1.0, 0.03, "de-esser leaves off-band audio unchanged");
+
+        auto monoDeEsser = makeSine (1, block, 6000.0, sr, 0.5f);
+        engine.process (monoDeEsser, makeTransport());
+        check (isFinite (monoDeEsser), "de-esser processes a mono buffer");
+        check (rms (monoDeEsser, 0, block / 2, block) < sibilantIn * 0.4,
+               "de-esser attenuates a mono sibilant band");
+    }
+
+    // All six suite modules in a channel-strip chain stay finite.
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "input", "gate", "eq", "comp", "deEsser", "transient", "output" });
+        drench::DrenchParamState state;
+        state.input.enabled = true;
+        state.input.gainDb = 3.0f;
+        state.eq.enabled = true;
+        state.eq.hp.on = true;
+        state.eq.hp.freq = 80.0f;
+        state.comp.enabled = true;
+        state.comp.thresholdDb = -24.0f;
+        state.comp.ratio = 4.0f;
+        state.gate.enabled = true;
+        state.gate.thresholdDb = -60.0f;
+        state.transient.enabled = true;
+        state.transient.attack = 30.0f;
+        state.transient.sustain = 20.0f;
+        state.deEsser.enabled = true;
+        state.deEsser.freqHz = 6000.0f;
+        state.output.enabled = true;
+        state.output.ceiling = -0.3f;
+        engine.setParameters (state);
+
+        auto chain = makeSine (2, block, 440.0, sr, 0.4f);
+        engine.process (chain, makeTransport());
+        check (isFinite (chain), "full suite channel strip output is finite");
+    }
+}
+
 void testStateRoundTrip()
 {
     AudyoRackAudioProcessor first;
@@ -468,7 +898,14 @@ void testStateRoundTrip()
     first.setParameterFromUI ("space.reverbType", juce::var ("PLATE"));
     first.setParameterFromUI ("output.monoCheck", juce::var (true));
     first.setParameterFromUI ("autoPan.rate", juce::var ("1B"));
-    first.setUiStateJSON ("{\"order\":[\"tone\",\"tapeDrive\",\"output\",\"space\"],"
+    first.setParameterFromUI ("input.polarity", juce::var (true));
+    first.setParameterFromUI ("eq.lsGain", juce::var (3.5));
+    first.setParameterFromUI ("comp.ratio", juce::var (8.0));
+    first.setParameterFromUI ("comp.detect", juce::var ("RMS"));
+    first.setParameterFromUI ("gate.hold", juce::var (80.0));
+    first.setParameterFromUI ("transient.attack", juce::var (40.0));
+    first.setParameterFromUI ("deEsser.freq", juce::var (5000.0));
+    first.setUiStateJSON ("{\"order\":[\"input\",\"gate\",\"tone\",\"eq\",\"comp\",\"deEsser\",\"transient\",\"output\",\"space\"],"
                           "\"bpm\":120,\"presetIndex\":2,\"activeSlot\":\"B\","
                           "\"snapshots\":{\"A\":null,\"B\":null},"
                           "\"userPresets\":[{\"name\":\"Mine\",\"order\":[\"tone\",\"output\"]}]}");
@@ -484,10 +921,19 @@ void testStateRoundTrip()
     check (second.getParameterValueForUI ("space.reverbType").toString() == "PLATE", "state restores string choice");
     check ((bool) second.getParameterValueForUI ("output.monoCheck"), "state restores bool parameter");
     check (second.getParameterValueForUI ("autoPan.rate").toString() == "1B", "state restores autoPan rate");
+    check ((bool) second.getParameterValueForUI ("input.polarity"), "state restores input.polarity");
+    checkClose ((double) second.getParameterValueForUI ("eq.lsGain"), 3.5, 0.01, "state restores eq.lsGain");
+    checkClose ((double) second.getParameterValueForUI ("comp.ratio"), 8.0, 0.01, "state restores comp.ratio");
+    check (second.getParameterValueForUI ("comp.detect").toString() == "RMS", "state restores comp.detect");
+    checkClose ((double) second.getParameterValueForUI ("gate.hold"), 80.0, 0.01, "state restores gate.hold");
+    checkClose ((double) second.getParameterValueForUI ("transient.attack"), 40.0, 0.01, "state restores transient.attack");
+    checkClose ((double) second.getParameterValueForUI ("deEsser.freq"), 5000.0, 0.01, "state restores deEsser.freq");
 
     const auto order = second.getEngine().getOrder();
-    check (order.size() == 4 && order[0] == "tone" && order[1] == "tapeDrive"
-           && order[2] == "output" && order[3] == "space", "state restores chain order");
+    check (order.size() == 9 && order[0] == "input" && order[1] == "gate" && order[2] == "tone"
+           && order[3] == "eq" && order[4] == "comp" && order[5] == "deEsser"
+           && order[6] == "transient" && order[7] == "output" && order[8] == "space",
+           "state restores suite chain order");
 
     const auto ui = second.getUiStateVar();
     auto* object = ui.getDynamicObject();
@@ -502,6 +948,7 @@ int main()
 {
     testParameterManifest();
     testEngineBasics();
+    testSuiteModules();
     testStateRoundTrip();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED")

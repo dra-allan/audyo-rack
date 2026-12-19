@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <vector>
 #include "DrenchModules.h"
 
 namespace drench
@@ -30,9 +32,12 @@ public:
     float getGainReductionDb() const noexcept { return gainReductionDb.load(); }
 
     double getSampleRate() const noexcept { return currentSampleRate; }
+    int getLatencySamples() const noexcept { return latencySamples; }
 
 private:
     void processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport);
+    void applyDelay (std::array<dsp::DelayLine, 2>& lines, juce::AudioBuffer<float>& buffer,
+                     int channels, int samples);
     void processModule (int moduleIndex, juce::AudioBuffer<float>& buffer,
                         const DrenchParamState& params, const TransportState& transport);
 
@@ -47,15 +52,25 @@ private:
     PumpModule pumpModule;
     LofiDriftModule lofiDriftModule;
     AutoPanModule autoPanModule;
+    InputModule inputModule;
+    EqModule eqModule;
+    CompModule compModule;
+    GateModule gateModule;
+    TransientModule transientModule;
+    DeEsserModule deEsserModule;
 
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;
 
     juce::SpinLock orderLock;
-    std::array<int, 11> chainOrder { 0, 1, 2, 3, 4, 5, -1, -1, -1, -1, -1 };
+    std::vector<int> chainOrder;
+    std::vector<int> processOrder;
     int chainLength = 6;
 
     juce::AudioBuffer<float> dryBuffer;
+    std::array<dsp::DelayLine, 2> dryLatency;
+    std::array<dsp::DelayLine, 2> endpointLatency;
+    int latencySamples = 72;
     juce::SmoothedValue<float> bypassMix;
     dsp::LoudnessMeter loudness;
     std::atomic<float> peakDbL { -60.0f };
