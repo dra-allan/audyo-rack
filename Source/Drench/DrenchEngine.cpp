@@ -143,6 +143,30 @@ void DrenchEngine::process (juce::AudioBuffer<float>& buffer, const TransportSta
     if (! isPrepared || numSamples <= 0 || numChannels <= 0)
         return;
 
+    if (numSamples <= maximumBlock)
+    {
+        processChunk (buffer, transport);
+        return;
+    }
+
+    // Some hosts send blocks larger than the size announced in prepare().
+    // Split them so dryBuffer and the module scratch buffers never overflow.
+    for (int start = 0; start < numSamples; start += maximumBlock)
+    {
+        const int length = juce::jmin (maximumBlock, numSamples - start);
+        juce::AudioBuffer<float> chunk (buffer.getArrayOfWritePointers(), numChannels, start, length);
+
+        auto chunkTransport = transport;
+        chunkTransport.ppqPosition += (double) start * (chunkTransport.bpm / 60.0) / currentSampleRate;
+        processChunk (chunk, chunkTransport);
+    }
+}
+
+void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport)
+{
+    const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+
     DrenchParamState params;
     {
         const juce::SpinLock::ScopedLockType lock (parameterLock);

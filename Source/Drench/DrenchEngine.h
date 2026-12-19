@@ -32,6 +32,7 @@ public:
     double getSampleRate() const noexcept { return currentSampleRate; }
 
 private:
+    void processChunk (juce::AudioBuffer<float>& buffer, const TransportState& transport);
     void processModule (int moduleIndex, juce::AudioBuffer<float>& buffer,
                         const DrenchParamState& params, const TransportState& transport);
 
