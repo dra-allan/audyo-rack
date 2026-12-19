@@ -1,0 +1,79 @@
+#pragma once
+
+// Parameter state for the suite modules. Filled by buildParameterState() in
+// PluginProcessor.cpp from the host parameters declared in
+// DrenchParameters.suite.inc. Include this from DrenchModules.h and add the
+// structs to DrenchParamState (input, eq, comp, gate, transient, deEsser).
+
+namespace drench
+{
+
+struct InputParams
+{
+    bool  enabled = true;
+    float gainDb = 0.0f;
+    bool  invert = false;
+    float pan = 0.0f;         // -100..100
+    bool  mono = false;
+};
+
+struct EqBandParams
+{
+    bool  on = false;
+    float freq = 1000.0f;
+    float gainDb = 0.0f;      // unused for HP/LP
+    float q = 0.71f;          // unused for HP/LP
+    int   slopeDbPerOct = 12; // HP/LP only: 12, 24, 36, 48
+};
+
+struct EqParams
+{
+    bool  enabled = true;
+    float outGainDb = 0.0f;
+    EqBandParams hp, lowShelf, bell1, bell2, highShelf, lp;
+};
+
+struct CompParams
+{
+    bool  enabled = true;
+    float thresholdDb = -18.0f;
+    float ratio = 4.0f;
+    float attackMs = 10.0f;
+    float releaseMs = 120.0f;
+    float kneeDb = 6.0f;
+    float scHpfHz = 20.0f;
+    float mixPct = 100.0f;
+    bool  rmsDetect = false;
+    float makeupDb = 0.0f;
+};
+
+struct GateParams
+{
+    bool  enabled = true;
+    float thresholdDb = -45.0f;
+    float rangeDb = -60.0f;
+    float attackMs = 0.5f;
+    float holdMs = 50.0f;
+    float releaseMs = 150.0f;
+    float scHpfHz = 20.0f;
+};
+
+struct TransientParams
+{
+    bool  enabled = true;
+    float attack = 0.0f;      // -100..100
+    float sustain = 0.0f;     // -100..100
+};
+
+struct DeEsserParams
+{
+    bool  enabled = true;
+    float thresholdDb = -30.0f;
+    float freqHz = 6500.0f;
+    float ratio = 4.0f;
+    float attackMs = 1.0f;
+    float releaseMs = 60.0f;
+    float mixPct = 100.0f;
+};
+
+} // namespace drench
