@@ -16,7 +16,6 @@ namespace drench
     difference between the followers, so the effect does not depend on how loud
     the source is. No lookahead, so no latency. Mono-safe.
 
-    Not compiled yet: include from DrenchModules.h, add a TransientModule member
     to DrenchEngine, and add a case to Engine::processModule. */
 class TransientModule
 {

@@ -8,7 +8,7 @@ namespace
 {
 float rawValueFor (const std::vector<std::atomic<float>*>& pointers, const char* id)
 {
-    const auto index = drench::parameterIndexForId (id);
+    const auto index = drench::parameterIndexForRawId (id);
     if (index < 0 || index >= (int) pointers.size() || pointers[(size_t) index] == nullptr)
         return 0.0f;
 
@@ -396,7 +396,7 @@ juce::var AudyoRackAudioProcessor::getParameterValueForUI (juce::StringRef id) c
     if (spec == nullptr)
         return {};
 
-    const auto index = drench::parameterIndexForId (id);
+    const auto index = drench::parameterIndexForRawId (id);
     if (! juce::isPositiveAndBelow (index, (int) parameterPointers.size())
         || parameterPointers[(size_t) index] == nullptr)
         return {};

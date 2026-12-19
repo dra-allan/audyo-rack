@@ -61,4 +61,8 @@ juce::var choiceRawForIndex (juce::StringRef id, int index);
 /** Maps a UI raw choice value to its APVTS index, or -1 if not found. */
 int choiceIndexForRaw (juce::StringRef id, const juce::var& rawValue);
 
+
+// O(1) parameter index lookup (no allocation, no string comparisons per block)
+int parameterIndexForRawId (const char* id);
+
 } // namespace drench

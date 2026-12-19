@@ -1,4 +1,6 @@
 #include "DrenchParameters.h"
+#include <unordered_map>
+#include <string_view>
 
 #include <cmath>
 
@@ -347,5 +349,22 @@ int choiceIndexForRaw (juce::StringRef id, const juce::var& rawValue)
 
     return -1;
 }
+
+
+// O(1) parameter index lookup (no allocation, no string comparisons per block)
+int parameterIndexForRawId (const char* id)
+{
+    static const auto table = []() -> std::unordered_map<std::string_view, int>
+    {
+        std::unordered_map<std::string_view, int> t;
+        const auto& ps = allParameters();
+        for (int i = 0; i < (int) ps.size(); ++i)
+            t.emplace (std::string_view (ps[(size_t) i].id.toRawUTF8()), i);
+        return t;
+    }();
+    const auto it = table.find (std::string_view (id));
+    return it != table.end() ? it->second : -1;
+}
+
 
 } // namespace drench

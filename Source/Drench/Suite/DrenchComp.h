@@ -16,7 +16,6 @@ namespace drench
     increasing, release when it is falling). No lookahead, so no latency.
     Mono-safe: loops over channels instead of aliasing right to left.
 
-    Not compiled yet: include from DrenchModules.h, add a CompModule member to
     DrenchEngine, and add a case to Engine::processModule. */
 class CompModule
 {

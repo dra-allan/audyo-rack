@@ -1,7 +1,7 @@
 // =============================================================================
 // DRENCH suite expansion: parameter manifest additions (56 new parameters)
 // =============================================================================
-// NOT compiled. Paste the block below inside buildParameters() in
+// Included from buildParameters()in
 // Source/Drench/DrenchParameters.cpp, AFTER the last existing parameter and
 // before the final return. Manifest order = host parameter index, so only ever
 // append: the original 63 keep their indices and saved projects stay valid.

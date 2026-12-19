@@ -15,7 +15,6 @@ namespace drench
     the same time, so it does not click). On a mono buffer pan and mono are
     skipped. Place it first in the chain.
 
-    Not compiled yet: include from DrenchModules.h, add an InputModule member to
     DrenchEngine, and add a case to Engine::processModule. */
 class InputModule
 {

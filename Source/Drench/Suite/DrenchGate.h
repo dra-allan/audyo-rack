@@ -16,7 +16,6 @@ namespace drench
     closes to the range gain. Gain moves with separate attack (opening) and
     release (closing) time constants. No lookahead, so no latency. Mono-safe.
 
-    Not compiled yet: include from DrenchModules.h, add a GateModule member to
     DrenchEngine, and add a case to Engine::processModule. */
 class GateModule
 {

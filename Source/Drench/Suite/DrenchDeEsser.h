@@ -18,7 +18,6 @@ namespace drench
     exactly "compress the band and add it back" because input - band is the
     complement. No lookahead, so no latency. Mono-safe.
 
-    Not compiled yet: include from DrenchModules.h, add a DeEsserModule member to
     DrenchEngine, and add a case to Engine::processModule. */
 class DeEsserModule
 {

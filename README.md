@@ -1,6 +1,6 @@
 # DRENCH Audyo Rack
 
-DRENCH is the **Audyo Machine** virtual mix rack: a JUCE 8 audio effect with a browser-rendered rack UI, eleven processing modules, and a 63-parameter host layout that stays in sync with the rack.
+DRENCH is the **Audyo Machine** virtual mix rack: a JUCE 8 audio effect with a browser-rendered rack UI, 17 processing modules, and a 123-parameter host layout that stays in sync with the rack.
 
 Formats: **VST3** and **AU** (macOS). Stereo and mono insert effect.
 
@@ -65,7 +65,7 @@ To use a local JUCE checkout: add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE`
 ./build/AudyoRackTests_artefacts/Release/AudyoRackTests
 ```
 
-The suite covers the 63-parameter manifest/APVTS mapping, UI raw-value round trips, bypass, each DSP module's key behaviour, gain reduction/limiting, and state/order round-trip.
+The suite covers the 123-parameter manifest/APVTS mapping, UI raw-value round trips, bypass, each DSP module's key behaviour, gain reduction/limiting, and state/order round-trip.
 
 Linux VST3 end-to-end probe:
 

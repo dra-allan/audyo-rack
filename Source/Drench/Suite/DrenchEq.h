@@ -16,7 +16,6 @@ namespace drench
     only when a band changed. Uses the channel index of dsp::Biquad (0 and 1),
     and never aliases right to left, so mono buffers are safe.
 
-    Not compiled yet: include from DrenchModules.h, add an EqModule member to
     DrenchEngine, and add a case to Engine::processModule. */
 class EqModule
 {
