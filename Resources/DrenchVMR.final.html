@@ -901,13 +901,25 @@
     .waves-body.instrument { align-content: start; }
     .strip-open-controls { background:#222a32; color:#c8d7e1; border:1px solid #48545f; border-radius:3px; padding:4px 9px; font:600 10px system-ui; cursor:pointer; }
      .standalone-preset-bar { display:flex; justify-content:flex-end; width:100%; grid-column:1 / -1; }
-    </style>
+      .effect-select { width:100%; min-width:0; background:#20272e; color:#e4edf5; border:1px solid #53606b; border-radius:3px; font:700 10px system-ui; padding:2px; }
+  .mod-badge { gap:4px; }
+  .header-effect-select { flex:1 1 0; width:0; font-size:9px; padding:1px 0; }
+  .rack-expanded { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; justify-items:center; gap:4px; border-top:1px solid #52606b; padding-top:5px; }
+  .rack-expanded .section-divider { grid-column:1 / -1; }
+  .strip-body:has(canvas[aria-label^="Parametric EQ"]) .oled-screen { overflow:visible; }
+  .strip-body > .vu-bezel:has(canvas) { flex-shrink:0; }
+  .vmr-slot.theme-comp .vu-bezel { height:100px; }
+  .vmr-slot.theme-eq .oled-bezel, .vmr-slot.theme-eq .oled-screen { min-height:120px; }
+</style>
 <style>
   .topbar-row1 { overflow-x:auto; scrollbar-width:thin; }
   .topbar-row1 .preset-bar { flex:1 1 150px; min-width:115px; }
   .topbar-row1 .preset-select { min-width:0; width:0; }
   .topbar-row1 .rail-controls { flex:0 0 auto; }
-  .strip-preset .strip-open-controls { width:100%; }
+  .slot-header .module-preset-select { flex:0 0 43px; width:43px; height:16px; padding:0; font:600 8px system-ui; }
+  .gate-mode-select { width:100%; min-width:0; margin:2px 0; padding:2px 4px; font:600 9px system-ui; }
+  .slot-header .popout-btn { width:16px; height:16px; min-width:16px; padding:0; font-size:10px; }
+  .slot-header .slot-hdr-left, .slot-header .slot-hdr-right { flex:0 0 auto; }
   .skin-switch { display:flex; align-items:center; gap:3px; padding:3px; border:1px solid #48515c; border-radius:5px; }
   .skin-switch button { border:0; border-radius:3px; padding:5px 7px; background:transparent; color:#aeb8c4; font:700 10px system-ui; cursor:pointer; }
   .skin-switch button.active { background:#384650; color:#fff; }
@@ -2502,9 +2514,12 @@
       },
       width: {
         id: 'width', name: 'WIDTH', cat: 'Out', theme: 'theme-width', cap: 'ssl-blue', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#2563eb', led: 'blue-on', core: true, sub: 'M/S IMAGER',
-        defaults: { enabled: true, width: 118, monoMaker: 110, msBal: 0, pan: 0 },
+        defaults: { enabled: true, width: 118, monoMaker: 110, msBal: 0, pan: 0, imager: true, msInput: false, gain: 0, rotation: 0, asymmetry: 0 },
         params: {
           width: { label: 'WIDTH', min: 0, max: 200, scale: 'lin', unit: '%', def: 118, center: 100 },
+          gain: { label: 'GAIN', min: -24, max: 24, scale: 'lin', unit: 'dB', def: 0, center: 0 },
+          rotation: { label: 'ROTATION', min: -45, max: 45, scale: 'lin', unit: 'deg', def: 0, center: 0 },
+          asymmetry: { label: 'ASYMMETRY', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0 },
           monoMaker: { label: 'MONO LF', min: 20, max: 300, scale: 'log', unit: 'Hz', def: 110 },
           msBal: { label: 'M/S BAL', min: -100, max: 100, scale: 'lin', unit: '%', def: 0, center: 0 },
           pan: { label: 'PAN', min: -100, max: 100, scale: 'lin', unit: 'L/R', def: 0, center: 0 }
@@ -2540,10 +2555,12 @@
         }
       },
       glueComp: {
-        id: 'glueComp', name: 'GLUE COMP', cat: 'Dyn', theme: 'theme-glue', cap: 'ssl-blue', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#16a34a', led: 'green-on', core: false, sub: 'SSL G-BUSS',
-        defaults: { enabled: true, thresh: -18, ratio: '4:1', attack: 14, release: 120, makeup: 2.5, target: 0 },
+        id: 'glueComp', name: 'VOCAL COMP', cat: 'Dyn', theme: 'theme-glue', cap: 'ssl-blue', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#16a34a', led: 'green-on', core: false, sub: 'VOCAL DYNAMICS',
+        defaults: { enabled: true, voxMode: true, voxGate: -80, voxGain: 0, thresh: -18, ratio: '4:1', attack: 14, release: 120, makeup: 2.5, target: 0 },
         params: {
-          thresh: { label: 'THRESH', min: -40, max: 0, scale: 'lin', unit: 'dB', def: -18, dec: 1, cap: 'ssl-blue' },
+          voxGate: { label: 'GATE', min: -80, max: 0, scale: 'lin', unit: 'dB', def: -80, dec: 1 },
+          voxGain: { label: 'OUTPUT', min: -36, max: 12, scale: 'lin', unit: 'dB', def: 0, dec: 1 },
+          thresh: { label: 'COMP', min: -40, max: 0, scale: 'lin', unit: 'dB', def: -18, dec: 1, cap: 'ssl-blue' },
           attack: { label: 'ATTACK', min: 1, max: 100, scale: 'log', unit: 'ms', def: 14, cap: 'ssl-amber' },
           release: { label: 'RELEASE', min: 20, max: 600, scale: 'log', unit: 'ms', def: 120, cap: 'ssl-red' },
           makeup: { label: 'MAKEUP', min: 0, max: 18, scale: 'lin', unit: 'dB', def: 2.5, dec: 1, cap: 'ssl-green' },
@@ -2618,8 +2635,9 @@
       },
       comp: {
         id: 'comp', name: 'COMP', cat: 'Dyn', theme: 'theme-comp', cap: 'brass', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#fb923c', led: 'amber-on', core: false, sub: 'PEAK / RMS',
-        defaults: { enabled: true, thresh: -18, ratio: 4, attack: 10, release: 120, knee: 6, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 0, target: 0 },
+        defaults: { enabled: true, model: 'BLACK', ratioMode: '4', input: 0, autoMakeup: false, thresh: -18, ratio: 4, attack: 10, release: 120, knee: 6, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 0, target: 0 },
         params: {
+          input: { label: 'INPUT', min: -24, max: 24, scale: 'lin', unit: 'dB', def: 0, dec: 1, center: 0 },
           thresh: { label: 'THRESH', min: -60, max: 0, scale: 'lin', unit: 'dB', def: -18, dec: 1 },
           ratio: { label: 'RATIO', min: 1, max: 20, scale: 'log', unit: ':1', def: 4, dec: 1 },
           attack: { label: 'ATTACK', min: 0.1, max: 100, scale: 'log', unit: 'ms', def: 10, dec: 1 },
@@ -2632,9 +2650,10 @@
         }
       },
       gate: {
-        id: 'gate', name: 'GATE', cat: 'Dyn', theme: 'theme-gate', cap: 'silver', knobStyle: 'bakelite', knobBody: 'charcoal', arcColor: '#c084fc', led: 'violet-on', core: false, sub: 'EXPANDER / GATE',
-        defaults: { enabled: true, thresh: -45, range: -60, attack: 0.5, hold: 50, release: 150, scHpf: 20, target: 0 },
+        id: 'gate', name: 'GATE', cat: 'Dyn', theme: 'theme-gate', cap: 'silver', knobStyle: 'bakelite', knobBody: 'charcoal', arcColor: '#c084fc', led: 'violet-on', core: false, sub: 'NOISE REDUCTION / GATE',
+        defaults: { enabled: true, mode: 'NOISE', reduction: 50, thresh: -45, range: -60, attack: 0.5, hold: 50, release: 150, scHpf: 20, target: 0 },
         params: {
+          reduction: { label: 'REDUCTION', min: 0, max: 100, scale: 'lin', unit: '%', def: 50, dec: 1 },
           thresh: { label: 'THRESH', min: -80, max: 0, scale: 'lin', unit: 'dB', def: -45, dec: 1 },
           range: { label: 'RANGE', min: -80, max: 0, scale: 'lin', unit: 'dB', def: -60, dec: 1 },
           attack: { label: 'ATTACK', min: 0.05, max: 50, scale: 'log', unit: 'ms', def: 0.5, dec: 2 },
@@ -2751,8 +2770,17 @@
 
     MODULES.delay = {
       id: 'delay', name: 'DELAY', cat: 'Space', theme: 'theme-space', cap: 'ssl-amber', knobStyle: 'ssl', knobBody: 'graphite', arcColor: '#fbbf24', led: 'amber-on', sub: 'TEMPO ECHO',
-      defaults: { enabled: true, sync: '1/4', feedback: 35, mix: 25 },
+      defaults: { enabled: true, sync: '1/4', feedback: 35, mix: 25, routing: 'STEREO', timing: 'HOST', rightSync: '1/4', analog: 'OFF', reverseL: false, reverseR: false, loFi: false, filterLink: false, ms: 500, rightMs: 375, bpm: 120, output: 0, boost: 0, highPass: 0, lowPass: 20000, modDepth: 0, modRate: .5 },
       params: {
+        ms: { label: 'TIME L', min: 1, max: 3500, unit: 'ms', scale: 'log', def: 500 },
+        rightMs: { label: 'TIME R', min: 1, max: 3500, unit: 'ms', scale: 'log', def: 375 },
+        bpm: { label: 'BPM', min: 30, max: 300, unit: 'BPM', scale: 'lin', def: 120, dec: 1 },
+        output: { label: 'OUTPUT', min: -24, max: 24, unit: 'dB', scale: 'lin', def: 0, center: 0 },
+        boost: { label: 'FB DRIVE', min: 0, max: 110, unit: '%', scale: 'lin', def: 0 },
+        highPass: { label: 'HI PASS', min: 0, max: 20000, unit: 'Hz', scale: 'lin', def: 0 },
+        lowPass: { label: 'LO PASS', min: 20, max: 20000, unit: 'Hz', scale: 'log', def: 20000 },
+        modDepth: { label: 'MOD DEPTH', min: 0, max: 20, unit: 'ms', scale: 'lin', def: 0, dec: 1 },
+        modRate: { label: 'MOD RATE', min: .1, max: 10, unit: 'Hz', scale: 'log', def: .5, dec: 2 },
         feedback: { label: 'FEEDBACK', min: 0, max: 90, unit: '%', scale: 'lin', def: 35 },
         mix: { label: 'MIX', min: 0, max: 100, unit: '%', scale: 'lin', def: 25 }
       }
@@ -2767,6 +2795,24 @@
         mix: { label: 'MIX', min: 0, max: 100, unit: '%', scale: 'lin', def: 25 }
       }
     };
+    const vintageModes = ['CONCERT_HALL', 'BRIGHT_HALL', 'PLATE', 'ROOM', 'CHAMBER', 'RANDOM_SPACE', 'CHORUS_SPACE', 'AMBIENCE', 'SANCTUARY', 'DIRTY_HALL', 'DIRTY_PLATE', 'SMOOTH_PLATE', 'SMOOTH_ROOM', 'SMOOTH_RANDOM', 'NONLIN', 'CHAOTIC_HALL', 'CHAOTIC_CHAMBER', 'CHAOTIC_NEUTRAL', 'CATHEDRAL', 'PALACE', 'CHAMBER_1979', 'HALL_1984'];
+    const vintageLabels = ['Concert Hall','Bright Hall','Plate','Room','Chamber','Random Space','Chorus Space','Ambience','Sanctuary','Dirty Hall','Dirty Plate','Smooth Plate','Smooth Room','Smooth Random','Nonlin','Chaotic Hall','Chaotic Chamber','Chaotic Neutral','Cathedral','Palace','Chamber 1979','Hall 1984'];
+    Object.assign(MODULES.reverb.defaults, { vintage:true, vMode:'CONCERT_HALL', color:'80S', vDecay:2.4, size:100, attack:50, early:70, late:75, modRate:.7, modDepth:30, bassMult:1.2, bassFreq:350, highMult:.7, highFreq:5000, lowCut:20, highCut:20000 });
+    Object.assign(MODULES.reverb.params, {
+      vDecay:{label:'DECAY',min:.2,max:70,unit:'s',scale:'log',def:2.4,dec:2},
+      size:{label:'SIZE',min:10,max:200,unit:'%',scale:'lin',def:100},
+      attack:{label:'ATTACK',min:0,max:100,unit:'%',scale:'lin',def:50},
+      early:{label:'EARLY DIFF',min:0,max:100,unit:'%',scale:'lin',def:70},
+      late:{label:'LATE DIFF',min:0,max:100,unit:'%',scale:'lin',def:75},
+      modRate:{label:'MOD RATE',min:.05,max:10,unit:'Hz',scale:'log',def:.7,dec:2},
+      modDepth:{label:'MOD DEPTH',min:0,max:100,unit:'%',scale:'lin',def:30},
+      bassMult:{label:'BASS MULT',min:.25,max:4,unit:'x',scale:'log',def:1.2,dec:2},
+      bassFreq:{label:'BASS FREQ',min:50,max:2000,unit:'Hz',scale:'log',def:350},
+      highMult:{label:'HIGH MULT',min:.1,max:1.5,unit:'x',scale:'log',def:.7,dec:2},
+      highFreq:{label:'HIGH FREQ',min:1000,max:20000,unit:'Hz',scale:'log',def:5000},
+      lowCut:{label:'LOW CUT',min:20,max:2000,unit:'Hz',scale:'log',def:20},
+      highCut:{label:'HIGH CUT',min:1000,max:20000,unit:'Hz',scale:'log',def:20000}
+    });
     Object.assign(MODULES.pump.defaults, { filterEnabled:false, cutoffLow:80, cutoffHigh:18000, resonance:0.707, filterAmount:65, smooth:3, phase:0 });
     Object.assign(MODULES.pump.params, {
       cutoffLow:{label:'FILTER LOW',min:20,max:20000,scale:'log',unit:'Hz',def:80},
@@ -2786,7 +2832,7 @@
       movement: [{ mix: 18, detune: 12 }, { mix: 60, detune: 48 }],
       space: [{ mix: 15, decay: 1.2 }, { mix: 60, decay: 6 }],
       delay: [{ sync: '1/8', feedback: 18, mix: 16 }, { sync: '1/4D', feedback: 58, mix: 38 }],
-      reverb: [{ type: 'ROOM', decay: 1, mix: 15 }, { type: 'HALL', decay: 5.5, mix: 38 }],
+      reverb: [{ vMode: 'ROOM', vDecay: 1, mix: 15 }, { vMode: 'CONCERT_HALL', vDecay: 5.5, mix: 38 }],
       width: [{ width: 100, monoMaker: 120 }, { width: 155, monoMaker: 80 }],
       underwater: [{ depth: 20, res: 15 }, { depth: 75, res: 55 }],
       tapeDrive: [{ drive: 12 }, { drive: 65 }],
@@ -2825,6 +2871,7 @@
       });
     }
     function modulePresetSelect(id) {
+      const type = moduleType(id);
       const select = document.createElement('select');
       select.className = 'module-preset-select';
       select.setAttribute('aria-label', MODULES[id].name + ' preset'); select.title = MODULES[id].name + ' presets'; select.dataset.module = id;
@@ -2832,9 +2879,9 @@
         select.replaceChildren();
         const add = (v, label) => { const o = document.createElement('option'); o.value = v; o.textContent = label; select.appendChild(o); };
         add('default', 'Default');
-        const names = factoryNames[id] || ['Variation A','Variation B'];
+        const names = factoryNames[type] || ['Variation A','Variation B'];
         add('a', names[0]); add('b', names[1]);
-        (moduleUserPresets[id] || []).forEach((v, i) => add('user' + i, v.name));
+        (moduleUserPresets[type] || []).forEach((v, i) => add('user' + i, v.name));
         add('custom', 'Custom'); add('save', 'Save preset…');
         select.value = modulePresetNames[id] || 'default';
       }
@@ -2845,7 +2892,7 @@
         if (choice === 'save') {
           const name = await askPresetName(MODULES[id].name);
           if (name && name.trim()) {
-            const list = moduleUserPresets[id] || (moduleUserPresets[id] = []);
+            const list = moduleUserPresets[type] || (moduleUserPresets[type] = []);
             list.push({ name: name.trim().slice(0, 40), values: { ...state.modules[id] } });
             modulePresetNames[id] = 'user' + (list.length - 1);
             emitUiState('modulePresetSave');
@@ -2854,8 +2901,8 @@
         }
         if (choice === 'custom') return;
         const recipe = choice === 'default' ? {} : choice === 'a' || choice === 'b'
-          ? (moduleRecipes[id] || [{}, {}])[choice === 'a' ? 0 : 1]
-          : ((moduleUserPresets[id] || [])[Number(choice.slice(4))] || {}).values;
+          ? (moduleRecipes[type] || [{}, {}])[choice === 'a' ? 0 : 1]
+          : ((moduleUserPresets[type] || [])[Number(choice.slice(4))] || {}).values;
         if (!recipe) return;
         const values = { ...cloneDef(id), ...recipe };
         applyingModulePreset = true;
@@ -2872,6 +2919,30 @@
       });
       return select;
     }
+    for (let i = 1; i <= 18; ++i) {
+      const k = 'x' + i, freq = 30 * Math.pow(600, (i - 1) / 17);
+      Object.assign(MODULES.eq.defaults, { [k+'On']: false, [k+'Freq']: freq,
+        [k+'Gain']: 0, [k+'Q']: 1, [k+'Range']: 0, [k+'Threshold']: -24, [k+'Shape']: 'BELL' });
+      for (const [suffix, min, max, scale, unit, def, dec] of [
+        ['Freq',20,20000,'log','Hz',freq,0], ['Gain',-18,18,'lin','dB',0,1],
+        ['Q',0.1,10,'log','',1,2], ['Range',-18,18,'lin','dB',0,1],
+        ['Threshold',-60,0,'lin','dB',-24,1]
+      ]) MODULES.eq.params[k+suffix] = {label: 'B'+(i+6)+' '+suffix.toUpperCase(), min,max,scale,unit,def,dec};
+    }
+    MODULES.eq.sub = '24-BAND DYNAMIC EQ';
+    Object.assign(MODULES, {"rs56":{"id":"rs56","name":"RS 56","cat":"EQ","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"PASSIVE EQ","defaults":{"enabled":true,"mode":"STEREO","monitor":"STEREO","phase":false,"outA":0,"outB":0,"ABassOn":true,"ABassFreq":"64","ABassShape":"MED_BLUNT","ABassGain":0,"ATrebleOn":true,"ATrebleFreq":"1024","ATrebleShape":"MED_BLUNT","ATrebleGain":0,"ATopOn":true,"ATopFreq":"8192","ATopShape":"MED_BLUNT","ATopGain":0,"BBassOn":true,"BBassFreq":"64","BBassShape":"MED_BLUNT","BBassGain":0,"BTrebleOn":true,"BTrebleFreq":"1024","BTrebleShape":"MED_BLUNT","BTrebleGain":0,"BTopOn":true,"BTopFreq":"8192","BTopShape":"MED_BLUNT","BTopGain":0},"params":{"outA":{"label":"OUT A ","min":-24,"max":12,"unit":"dB","scale":"lin","dec":1,"def":0},"outB":{"label":"OUT B ","min":-24,"max":12,"unit":"dB","scale":"lin","dec":1,"def":0},"ABassGain":{"label":" A  B ASSGAIN","min":-20,"max":20,"unit":"dB","scale":"lin","dec":1,"def":0},"ATrebleGain":{"label":" A TREBLEGAIN","min":-20,"max":20,"unit":"dB","scale":"lin","dec":1,"def":0},"ATopGain":{"label":" A TOPGAIN","min":-20,"max":20,"unit":"dB","scale":"lin","dec":1,"def":0},"BBassGain":{"label":" B  B ASSGAIN","min":-20,"max":20,"unit":"dB","scale":"lin","dec":1,"def":0},"BTrebleGain":{"label":" B TREBLEGAIN","min":-20,"max":20,"unit":"dB","scale":"lin","dec":1,"def":0},"BTopGain":{"label":" B TOPGAIN","min":-20,"max":20,"unit":"dB","scale":"lin","dec":1,"def":0}}},"meq5":{"id":"meq5","name":"MEQ 5","cat":"EQ","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"PASSIVE EQ","defaults":{"enabled":true,"eqOn":true,"lowFreq":"200","lowBoost":0,"dipFreq":"200","dip":0,"highFreq":"1500","highBoost":0,"gain":0},"params":{"lowBoost":{"label":"LOW B OOST","min":0,"max":10,"unit":"dB","scale":"lin","dec":1,"def":0},"dip":{"label":"DIP","min":0,"max":10,"unit":"dB","scale":"lin","dec":1,"def":0},"highBoost":{"label":"HIGH B OOST","min":0,"max":10,"unit":"dB","scale":"lin","dec":1,"def":0},"gain":{"label":"GAIN","min":-12,"max":12,"unit":"dB","scale":"lin","dec":1,"def":0}}}});
+    Object.assign(MODULES, {"claMix":{"id":"claMix","name":"Mix Bus","cat":"Dynamics","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"DYNAMICS","defaults":{"enabled":true,"input":0,"bass":0,"bassOn":true,"treble":0,"trebleOn":true,"glue":0,"glueType":"A","glueOn":true,"drive":0,"driveOn":true,"output":0,"meter":"OUTPUT","calL":-18,"calR":-18,"link":false},"params":{"input":{"label":"input","min":-12,"max":12,"def":0,"unit":"dB","scale":"lin","dec":1},"bass":{"label":"bass","min":-10,"max":10,"def":0,"unit":"dB","scale":"lin","dec":1},"treble":{"label":"treble","min":-10,"max":10,"def":0,"unit":"dB","scale":"lin","dec":1},"glue":{"label":"glue","min":-10,"max":10,"def":0,"unit":"dB","scale":"lin","dec":1},"drive":{"label":"drive","min":-10,"max":10,"def":0,"unit":"dB","scale":"lin","dec":1},"output":{"label":"output","min":-12,"max":12,"def":0,"unit":"dB","scale":"lin","dec":1},"calL":{"label":"calL","min":-24,"max":-6,"def":-18,"unit":"dB","scale":"lin","dec":1},"calR":{"label":"calR","min":-24,"max":-6,"def":-18,"unit":"dB","scale":"lin","dec":1}}},"godParticle":{"id":"godParticle","name":"Master Chain","cat":"Mastering","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"MASTERING","defaults":{"enabled":true,"input":0,"output":0,"low":0,"mid":0,"high":0,"eqOn":true,"character":50,"characterOn":true,"limitGain":0,"limitOn":true},"params":{"input":{"label":"input","min":-18,"max":18,"def":0,"unit":"dB","scale":"lin","dec":1},"output":{"label":"output","min":-18,"max":18,"def":0,"unit":"dB","scale":"lin","dec":1},"low":{"label":"low","min":-12,"max":12,"def":0,"unit":"dB","scale":"lin","dec":1},"mid":{"label":"mid","min":-12,"max":12,"def":0,"unit":"dB","scale":"lin","dec":1},"high":{"label":"high","min":-12,"max":12,"def":0,"unit":"dB","scale":"lin","dec":1},"character":{"label":"character","min":0,"max":100,"def":50,"unit":"%","scale":"lin","dec":1},"limitGain":{"label":"limitGain","min":0,"max":18,"def":0,"unit":"dB","scale":"lin","dec":1}}},"drumButter":{"id":"drumButter","name":"Drum Butter","cat":"Texture","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"TEXTURE","defaults":{"enabled":true,"magnitude":100,"boom":66.858,"shack":25,"shift":0,"space":13.805,"comp":69.025,"sat":14.08,"more":16.484,"boomThresh":20,"boomPitch":55,"boomDecay":180,"shackThresh":60,"shackDecay":120,"spaceWidth":90,"preDelay":14,"compMode":"1","satMode":"3","satFlavor":50,"moreMode":"2"},"params":{"magnitude":{"label":"magnitude","min":0,"max":100,"def":100,"unit":"%","scale":"lin","dec":1},"boom":{"label":"boom","min":0,"max":100,"def":66.858,"unit":"%","scale":"lin","dec":1},"shack":{"label":"shack","min":0,"max":100,"def":25,"unit":"%","scale":"lin","dec":1},"shift":{"label":"shift","min":-100,"max":100,"def":0,"unit":"%","scale":"lin","dec":1},"space":{"label":"space","min":0,"max":100,"def":13.805,"unit":"%","scale":"lin","dec":1},"comp":{"label":"comp","min":0,"max":100,"def":69.025,"unit":"%","scale":"lin","dec":1},"sat":{"label":"sat","min":0,"max":100,"def":14.08,"unit":"%","scale":"lin","dec":1},"more":{"label":"more","min":0,"max":100,"def":16.484,"unit":"%","scale":"lin","dec":1},"boomThresh":{"label":"boomThresh","min":0,"max":100,"def":20,"unit":"%","scale":"lin","dec":1},"boomPitch":{"label":"boomPitch","min":30,"max":180,"def":55,"unit":"Hz","scale":"lin","dec":1},"boomDecay":{"label":"boomDecay","min":20,"max":800,"def":180,"unit":"ms","scale":"lin","dec":1},"shackThresh":{"label":"shackThresh","min":0,"max":100,"def":60,"unit":"%","scale":"lin","dec":1},"shackDecay":{"label":"shackDecay","min":10,"max":500,"def":120,"unit":"ms","scale":"lin","dec":1},"spaceWidth":{"label":"spaceWidth","min":0,"max":100,"def":90,"unit":"%","scale":"lin","dec":1},"preDelay":{"label":"preDelay","min":0,"max":100,"def":14,"unit":"ms","scale":"lin","dec":1},"satFlavor":{"label":"satFlavor","min":0,"max":100,"def":50,"unit":"%","scale":"lin","dec":1}}},"wlm":{"id":"wlm","name":"Loudness Meter","cat":"Metering","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"METERING","defaults":{"enabled":true,"running":true,"reset":false,"target":-23,"peak":-1,"method":"ITU-R BS.1770","highPass":false,"hpFreq":80,"lowPass":false,"lpFreq":18000},"params":{"target":{"label":"target","min":-36,"max":-5,"def":-23,"unit":"LUFS","scale":"lin","dec":1},"peak":{"label":"peak","min":-12,"max":0,"def":-1,"unit":"dBTP","scale":"lin","dec":1},"hpFreq":{"label":"hpFreq","min":20,"max":1000,"def":80,"unit":"Hz","scale":"lin","dec":1},"lpFreq":{"label":"lpFreq","min":1000,"max":20000,"def":18000,"unit":"Hz","scale":"lin","dec":1}}},"wavesTune":{"id":"wavesTune","name":"Pitch Correction","cat":"Vocal","theme":"theme-tone","cap":"brass","knobStyle":"marconi","knobBody":"graphite","arcColor":"#d7b77b","led":"amber-on","sub":"VOCAL","defaults":{"enabled":true,"correctionOn":true,"speed":20,"transition":60,"amount":100,"reference":440,"toleranceTime":0,"toleranceCents":0,"vibratoOn":false,"vibratoDepth":50,"root":"C","scale":"CHROMATIC"},"params":{"speed":{"label":"speed","min":0,"max":200,"def":20,"unit":"ms","scale":"lin","dec":1},"transition":{"label":"transition","min":0,"max":100,"def":60,"unit":"ms","scale":"lin","dec":1},"amount":{"label":"amount","min":0,"max":100,"def":100,"unit":"%","scale":"lin","dec":1},"reference":{"label":"reference","min":420,"max":460,"def":440,"unit":"Hz","scale":"lin","dec":1},"toleranceTime":{"label":"toleranceTime","min":0,"max":200,"def":0,"unit":"ms","scale":"lin","dec":1},"toleranceCents":{"label":"toleranceCents","min":0,"max":100,"def":0,"unit":"ct","scale":"lin","dec":1},"vibratoDepth":{"label":"vibratoDepth","min":0,"max":100,"def":50,"unit":"%","scale":"lin","dec":1}}}});
+    Object.assign(MODULES.rs56.defaults, { ATrebleFreq:'2048', BTrebleFreq:'2048', ATopFreq:'5800', BTopFreq:'5800',
+      ABassShape:'LOW_END', BBassShape:'LOW_END', ATopShape:'HIGH_END', BTopShape:'HIGH_END' });
+    Object.entries({outA:'OUT A',outB:'OUT B',ABassGain:'A BASS',ATrebleGain:'A TREBLE',ATopGain:'A TOP',
+      BBassGain:'B BASS',BTrebleGain:'B TREBLE',BTopGain:'B TOP'}).forEach(([k,v]) => MODULES.rs56.params[k].label=v);
+    MODULES.meq5.params.lowBoost.label='LOW PEAK'; MODULES.meq5.params.highBoost.label='HIGH PEAK';
+    Object.entries({claMix:['Mix Bus','Dyn','CLA MIXDOWN REFERENCE'],godParticle:['Master Chain','Out','GOD PARTICLE REFERENCE'],
+      drumButter:['Drum Butter','Dyn','DB-30 REFERENCE'],wlm:['Loudness Meter','Out','WLM REFERENCE'],
+      wavesTune:['Pitch Correction','Mod','WAVES TUNE REAL-TIME REFERENCE']}).forEach(([k,[name,cat,sub]]) => {
+        Object.assign(MODULES[k],{name,cat,sub});
+        Object.values(MODULES[k].params).forEach(p => { p.label=p.label.replace(/([a-z])([A-Z])/g,'$1 $2').toUpperCase(); });
+      });
     const ALL_MODULE_IDS = Object.keys(MODULES).filter(id => id !== 'space');
     const factoryNames = {
       tone:['Vocal cleanup','Wide bandwidth'], movement:['Subtle double','Wide chorus'],
@@ -2884,6 +2955,20 @@
       multiband:['Default bands','Default bands B'], resonance:['Light cleanup','Deep cleanup'], voice:['Natural','Forward'],
       output:['Safe ceiling','Loud ceiling']
     };
+    Object.assign(factoryNames, {
+      rs56:['Bass lift','Treble lift'],meq5:['Forward mids','Mid scoop'],claMix:['Gentle bus','Driven bus'],
+      godParticle:['Gentle master','Bright master'],drumButter:['Body lift','Hard attack'],
+      wlm:['Broadcast target','Streaming target'],wavesTune:['Natural correction','Fast correction']
+    });
+    Object.assign(moduleRecipes, {
+      rs56:[{ABassGain:3,BBassGain:3},{ATrebleGain:3,BTrebleGain:3}],
+      meq5:[{lowBoost:2,highBoost:2},{dip:3}],
+      claMix:[{glue:2,bass:1},{glue:6,drive:4,glueType:'B'}],
+      godParticle:[{character:35,limitGain:1},{high:2,character:65,limitGain:3}],
+      drumButter:[{boom:75,shack:15},{shack:70,sat:40}],
+      wlm:[{target:-23,peak:-1},{target:-14,peak:-1}],
+      wavesTune:[{speed:60,transition:75},{speed:1,transition:0}]
+    });
     function migrateSpacePreset(p) {
       if (!p || !Array.isArray(p.order) || !p.order.includes('space')) return p;
       const modules = { ...p.modules }, old = modules.space || MODULES.space.defaults;
@@ -2988,7 +3073,7 @@
         order: ['input', 'gate', 'eq', 'comp', 'transient', 'tapeDrive', 'output'],
         modules: {
           input: { enabled: true, gain: 0, polarity: false, pan: 0, mono: false },
-          gate: { enabled: true, thresh: -50, range: -60, attack: 0.2, hold: 25, release: 120, scHpf: 40 },
+          gate: { enabled: true, mode: 'GATE', thresh: -50, range: -60, attack: 0.2, hold: 25, release: 120, scHpf: 40 },
           eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 28, hpSlope: 24, lsOn: true, lsFreq: 90, lsGain: 3, lsQ: 0.71, b1On: true, b1Freq: 70, b1Gain: 2, b1Q: 1.0, b2On: true, b2Freq: 450, b2Gain: -3, b2Q: 1.2, hsOn: true, hsFreq: 7000, hsGain: 1, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
           comp: { enabled: true, thresh: -12, ratio: 4, attack: 15, release: 80, knee: 4, scHpf: 20, mix: 100, detect: 'PEAK', makeup: 2 },
           transient: { enabled: true, attack: 25, sustain: -15 },
@@ -3001,7 +3086,7 @@
         order: ['input', 'gate', 'eq', 'comp', 'transient', 'deEsser', 'space', 'output'],
         modules: {
           input: { enabled: true, gain: 2, polarity: false, pan: 0, mono: false },
-          gate: { enabled: true, thresh: -45, range: -60, attack: 0.1, hold: 30, release: 140, scHpf: 80 },
+          gate: { enabled: true, mode: 'GATE', thresh: -45, range: -60, attack: 0.1, hold: 30, release: 140, scHpf: 80 },
           eq: { enabled: true, outGain: 0, hpOn: true, hpFreq: 100, hpSlope: 24, lsOn: true, lsFreq: 180, lsGain: 1, lsQ: 0.71, b1On: true, b1Freq: 200, b1Gain: 2, b1Q: 1.0, b2On: true, b2Freq: 3500, b2Gain: 1.5, b2Q: 1.1, hsOn: true, hsFreq: 9000, hsGain: 2, hsQ: 0.71, lpOn: false, lpFreq: 18000, lpSlope: 12 },
           comp: { enabled: true, thresh: -14, ratio: 4, attack: 5, release: 90, knee: 4, scHpf: 60, mix: 100, detect: 'PEAK', makeup: 2 },
           transient: { enabled: true, attack: 30, sustain: -10 },
@@ -3105,6 +3190,16 @@
       presetIndex: 0
     };
 
+    const expandedModules = new Set();
+    let rackDisplays = [], visualInstance = null;
+    function moduleType(id) { return id.split('~')[0]; }
+    function ensureInstance(id) {
+      const type = moduleType(id);
+      if (!ALL_MODULE_IDS.includes(type) || type === 'space' || !/^[A-Za-z][A-Za-z0-9]*(?:~(?:[1-9]|1[0-9]|2[0-4]))?$/.test(id)) return false;
+      if (!MODULES[id]) MODULES[id] = MODULES[type];
+      if (!state.modules[id]) state.modules[id] = cloneDef(type);
+      return true;
+    }
     let activeSlot = 'A';
     const snapshots = { A: null, B: null };
     let knobUpdaters = {};
@@ -3185,7 +3280,7 @@
       if (suppressEmit) return;
       emitJuceEvent('drenchParam', { id: 'master.bypass', modId: 'master', key: 'bypass', value: state.globalBypass });
       emitJuceEvent('drenchParam', { id: 'master.magnitude', modId: 'master', key: 'magnitude', value: state.magnitude });
-      ALL_MODULE_IDS.forEach(modId => {
+      [...new Set([...ALL_MODULE_IDS, ...state.order])].forEach(modId => {
         const m = state.modules[modId];
         Object.keys(m).forEach(key => {
           emitJuceEvent('drenchParam', { id: `${modId}.${key}`, modId, key, value: m[key] });
@@ -3297,6 +3392,10 @@
         tip(`${MODULES[modId].name} TARGET: ${v > 0 ? '+' : ''}${v}%`);
       };
 
+      track.addEventListener('dblclick', () => {
+        beginGesture(paramId); state.modules[modId][key] = def.def;
+        knobUpdaters[paramId].forEach(fn => fn()); emitParam(modId, key, def.def); endGesture(paramId);
+      });
       track.addEventListener('mousedown', (e) => {
         e.preventDefault();
         beginGesture(paramId);
@@ -3498,7 +3597,21 @@
         }
         valEl.textContent = fmt(def, v);
       }
+      let linkedPrevious = state.modules[modId][key];
       function update(fromHost = false) {
+        if (!fromHost && moduleType(modId) === 'delay' && state.modules[modId].filterLink &&
+            (key === 'highPass' || key === 'lowPass')) {
+          const other = key === 'highPass' ? 'lowPass' : 'highPass';
+          const m = state.modules[modId], d = MODULES.delay.params[other];
+          const ratio = Math.max(20, m[key]) / Math.max(20, linkedPrevious);
+          const value = Math.max(d.min, Math.min(d.max, m[other] * ratio));
+          m[other] = value;
+          beginGesture(modId + '.' + other);
+          emitParam(modId, other, value);
+          endGesture(modId + '.' + other);
+          (knobUpdaters[modId + '.' + other] || []).forEach(fn => fn());
+        }
+        linkedPrevious = state.modules[modId][key];
         if (Array.isArray(knobUpdaters[paramId])) knobUpdaters[paramId].forEach(fn => fn());
         else renderOne();
         if (!fromHost) emitParam(modId, key, state.modules[modId][key]);
@@ -3608,6 +3721,19 @@
       return row;
     }
 
+    function makeChoiceSelect(id, key, values, labels) {
+      const pid = id + '.' + key, select = document.createElement('select');
+      select.className = 'module-preset-select'; select.setAttribute('aria-label', key);
+      values.forEach((v,i) => { const o = document.createElement('option'); o.value=v; o.textContent=labels[i]; select.appendChild(o); });
+      const sync = () => { select.value = state.modules[id][key]; };
+      sync(); if (!segUpdaters[pid]) segUpdaters[pid]=[]; segUpdaters[pid].push(sync);
+      select.addEventListener('change', () => {
+        beginGesture(pid); state.modules[id][key]=select.value; emitParam(id,key,select.value); endGesture(pid);
+        if (standaloneModId === id) renderStandalone(id);
+      });
+      return select;
+    }
+
     function syncSeg(paramId) {
       if (segUpdaters[paramId]) segUpdaters[paramId].forEach(fn => fn());
     }
@@ -3657,7 +3783,7 @@
 
     function renderRack() {
       const bay = document.getElementById('rackBay');
-      bay.innerHTML = '';
+      bay.innerHTML = ''; rackDisplays = [];
       knobUpdaters = {}; segUpdaters = {}; toggleUpdaters = {};
       sweepCanvas = null; vuCanvas = null; toneCanvas = null; widthCanvas = null;
       tapeVuCanvas = null; glueVuCanvas = null; pumpCanvas = null; lofiCanvas = null; autopanCanvas = null;
@@ -3672,6 +3798,7 @@
       state.order.forEach((modId, idx) => {
         const def = MODULES[modId];
         if (!def) return;
+        const type = moduleType(modId);
         const m = state.modules[modId];
         const ledClass = def.led || 'amber-on';
         const isBypassed = !m.enabled || (soloModId && soloModId !== modId);
@@ -3696,7 +3823,7 @@
           const position = idx + (e.clientX >= rect.left + rect.width / 2 ? 1 : 0);
           const id = e.dataTransfer.getData('application/x-audyo-module') || dragId;
           slot.classList.remove('insert-before', 'insert-after');
-          placeModule(id, position);
+          placeModule(id, position, !e.dataTransfer.types.includes('application/x-audyo-rack') && !dragId);
         });
 
         const hdr = document.createElement('div');
@@ -3708,7 +3835,7 @@
             <span class="slot-preset-tag"></span>
           </div>
           <div class="slot-hdr-right">
-            <button class="popout-btn mono" title="Open module controls">&#8599;</button>
+            <button class="popout-btn mono" title="Expand module settings" aria-expanded="false">&#8593;</button>
             <span class="slot-letter mono">${slotLetters[idx] || idx + 1}</span>
             ${`<button class="eject-btn" title="Remove ${def.name}">&times;</button>`}
           </div>
@@ -3724,7 +3851,9 @@
         });
         hdr.querySelector('.popout-btn').addEventListener('click', (e) => {
           e.stopPropagation();
-          openStandalone(modId);
+          if (expandedModules.has(modId)) expandedModules.delete(modId);
+          else expandedModules.add(modId);
+          renderRack();
         });
         hdr.querySelector('.slot-pwr-btn').addEventListener('click', (e) => {
           e.stopPropagation();
@@ -3764,88 +3893,110 @@
 
         const badge = document.createElement('div'); badge.className = 'mod-badge';
         badge.innerHTML = `<span class="jewel ${m.enabled ? ledClass : ''}" style="width:6px;height:6px;"></span><span class="mod-title">${def.name}</span>`;
-        strip.appendChild(badge);
+        const effectSelect = document.createElement('select');
+        effectSelect.className = 'effect-select';
+        effectSelect.setAttribute('aria-label', 'Effect type');
+        ALL_MODULE_IDS.filter(id => id !== 'space').forEach(id => {
+          const option = document.createElement('option'); option.value = id; option.textContent = MODULES[id].name;
+          effectSelect.appendChild(option);
+        });
+        effectSelect.value = type;
+        effectSelect.addEventListener('change', () => {
+          const position = state.order.indexOf(modId), next = effectSelect.value;
+          state.order.splice(position, 1);
+          if (soloModId === modId) soloModId = null;
+          placeModule(next, position, true);
+        });
+        effectSelect.classList.add('header-effect-select');
+        hdr.insertBefore(effectSelect, hdr.querySelector('.slot-hdr-right'));
+        hdr.insertBefore(modulePresetSelect(modId), hdr.querySelector('.slot-hdr-right'));
+        const expandBtn = hdr.querySelector('.popout-btn');
+        expandBtn.setAttribute('aria-expanded', String(expandedModules.has(modId)));
+        expandBtn.textContent = expandedModules.has(modId) ? '↓' : '↑';
 
         const body = document.createElement('div'); body.className = 'strip-body';
-        const presetBox = document.createElement('div'); presetBox.className = 'strip-preset';
-        const presetLabel = document.createElement('label'); presetLabel.textContent = 'PRESET';
-        presetBox.append(presetLabel, modulePresetSelect(modId));
-        const openControls = document.createElement('button');
-        openControls.className = 'strip-open-controls'; openControls.textContent = 'Open controls';
-        openControls.addEventListener('click', e => { e.stopPropagation(); openStandalone(modId); });
-        presetBox.appendChild(openControls); body.appendChild(presetBox);
 
-        if (modId === 'tone') {
+        if (type === 'tone') {
           const tb = document.createElement('div'); tb.className = 'oled-bezel';
           tb.innerHTML = `<div class="oled-screen"><canvas id="toneCanvas"></canvas><div class="oled-lbl l mono">EQ</div><div class="oled-lbl r mono">20-20k</div></div>`;
           toneCanvas = tb.querySelector('#toneCanvas'); body.appendChild(tb);
-          body.appendChild(makeKnob('tone', 'lowCut')); body.appendChild(makeKnob('tone', 'highCut'));
-          body.appendChild(makeTargetSlider('tone'));
+          body.appendChild(makeKnob(modId, 'lowCut')); body.appendChild(makeKnob(modId, 'highCut'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('tone', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f1 = document.createElement('div'); f1.className = 'knob-pair';
-          f1.appendChild(makeKnob('tone', 'focusLow', true));
-          f1.appendChild(makeKnob('tone', 'focusHigh', true));
+          f1.appendChild(makeKnob(modId, 'focusLow', true));
+          f1.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f1);
-          body.appendChild(makeDivider('SLOPE')); body.appendChild(makeSeg('tone', 'slope', [12, 24, 36], ['12dB', '24dB', '36dB'], 3));
-          body.appendChild(makeDivider('TRIM')); body.appendChild(makeKnob('tone', 'tilt', true));
-        } else if (modId === 'movement') {
-          body.appendChild(makeKnob('movement', 'mix'));
-          body.appendChild(makeDivider('VOICES')); body.appendChild(makeSeg('movement', 'voices', [2, 4, 6], ['2', '4', '6'], 3));
-          body.appendChild(makeDivider('MODULATION')); body.appendChild(makeKnob('movement', 'rate', true));
+          body.appendChild(makeDivider('SLOPE')); body.appendChild(makeSeg(modId, 'slope', [12, 24, 36], ['12dB', '24dB', '36dB'], 3));
+          body.appendChild(makeDivider('TRIM')); body.appendChild(makeKnob(modId, 'tilt', true));
+        } else if (type === 'movement') {
+          body.appendChild(makeKnob(modId, 'mix'));
+          body.appendChild(makeDivider('VOICES')); body.appendChild(makeSeg(modId, 'voices', [2, 4, 6], ['2', '4', '6'], 3));
+          body.appendChild(makeDivider('MODULATION')); body.appendChild(makeKnob(modId, 'rate', true));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('movement', 'detune', true)); p.appendChild(makeKnob('movement', 'spread', true)); body.appendChild(p);
-        } else if (modId === 'space') {
-          body.appendChild(makeKnob('space', 'mix'));
-          body.appendChild(makeTargetSlider('space'));
+          p.appendChild(makeKnob(modId, 'detune', true)); p.appendChild(makeKnob(modId, 'spread', true)); body.appendChild(p);
+        } else if (type === 'space') {
+          body.appendChild(makeKnob(modId, 'mix'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('space', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f2 = document.createElement('div'); f2.className = 'knob-pair';
-          f2.appendChild(makeKnob('space', 'focusLow', true));
-          f2.appendChild(makeKnob('space', 'focusHigh', true));
+          f2.appendChild(makeKnob(modId, 'focusLow', true));
+          f2.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f2);
           body.appendChild(makeDivider('REVERB TYPE'));
-          body.appendChild(makeSeg('space', 'reverbType', ['HALL', 'PLATE', 'ROOM'], ['HALL', 'PLATE', 'ROOM'], 3));
-          body.appendChild(makeSeg('space', 'reverbType', ['SHIMMER', 'SPRING'], ['SHIMMER', 'SPRING'], 2));
+          body.appendChild(makeSeg(modId, 'reverbType', ['HALL', 'PLATE', 'ROOM'], ['HALL', 'PLATE', 'ROOM'], 3));
+          body.appendChild(makeSeg(modId, 'reverbType', ['SHIMMER', 'SPRING'], ['SHIMMER', 'SPRING'], 2));
           body.appendChild(makeDivider('DELAY SYNC'));
-          body.appendChild(makeSeg('space', 'delaySync', ['1/8', '1/8D', '1/4', '1/4D', '1/2'], null, 5));
+          body.appendChild(makeSeg(modId, 'delaySync', ['1/8', '1/8D', '1/4', '1/4D', '1/2'], null, 5));
           body.appendChild(makeDivider('FINE TUNE'));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('space', 'feedback', true)); p.appendChild(makeKnob('space', 'decay', true)); body.appendChild(p);
-          body.appendChild(makeKnob('space', 'preDelay', true));
-        } else if (modId === 'delay') {
-          body.appendChild(makeKnob('delay', 'mix'));
+          p.appendChild(makeKnob(modId, 'feedback', true)); p.appendChild(makeKnob(modId, 'decay', true)); body.appendChild(p);
+          body.appendChild(makeKnob(modId, 'preDelay', true));
+        } else if (type === 'delay') {
+          body.appendChild(makeKnob(modId, 'mix'));
           body.appendChild(makeDivider('TIME'));
-          body.appendChild(makeSeg('delay', 'sync', ['1/8','1/8D','1/4','1/4D','1/2'], null, 3));
-          body.appendChild(makeKnob('delay', 'feedback', true));
-        } else if (modId === 'reverb') {
-          body.appendChild(makeKnob('reverb', 'mix'));
+          body.appendChild(makeSeg(modId, 'sync', ['1/8','1/8D','1/4','1/4D','1/2'], null, 3));
+          body.appendChild(makeKnob(modId, 'feedback', true));
+        } else if (type === 'reverb' && m.vintage) {
+          body.appendChild(makeChoiceSelect(modId,'vMode',vintageModes,vintageLabels));
+          body.appendChild(makeKnob(modId,'vDecay',true));
+          body.appendChild(makeKnob(modId,'mix',true));
+        } else if (type === 'reverb') {
+          body.appendChild(makeKnob(modId, 'mix'));
           body.appendChild(makeDivider('ALGORITHM'));
-          body.appendChild(makeSeg('reverb', 'type', ['HALL','PLATE','ROOM','SHIMMER','SPRING'], null, 3));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('reverb', 'decay', true), makeKnob('reverb', 'preDelay', true)]));
-          body.appendChild(makeKnob('reverb', 'damping', true));
-        } else if (modId === 'width') {
+          body.appendChild(makeSeg(modId, 'type', ['HALL','PLATE','ROOM','SHIMMER','SPRING'], null, 3));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'decay', true), makeKnob(modId, 'preDelay', true)]));
+          body.appendChild(makeKnob(modId, 'damping', true));
+        } else if (type === 'width') {
           const wb = document.createElement('div'); wb.className = 'oled-bezel';
           wb.innerHTML = `<div class="oled-screen"><canvas id="widthCanvas"></canvas><div class="oled-lbl l mono">L/R</div><div class="oled-lbl r mono">+1</div></div>`;
           widthCanvas = wb.querySelector('#widthCanvas'); body.appendChild(wb);
-          body.appendChild(makeKnob('width', 'width'));
-          body.appendChild(makeDivider('FINE TUNE')); body.appendChild(makeKnob('width', 'monoMaker', true));
+          body.appendChild(makeKnob(modId, 'width', true));
+          if (m.imager) {
+            const p = document.createElement('div'); p.className = 'knob-pair';
+            p.appendChild(makeKnob(modId, 'rotation', true)); p.appendChild(makeKnob(modId, 'asymmetry', true));
+            body.appendChild(p); body.appendChild(makeKnob(modId, 'gain', true));
+          } else {
+          body.appendChild(makeDivider('FINE TUNE')); body.appendChild(makeKnob(modId, 'monoMaker', true));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('width', 'msBal', true)); p.appendChild(makeKnob('width', 'pan', true)); body.appendChild(p);
-        } else if (modId === 'underwater') {
+          p.appendChild(makeKnob(modId, 'msBal', true)); p.appendChild(makeKnob(modId, 'pan', true)); body.appendChild(p);
+          }
+        } else if (type === 'underwater') {
           const bezel = document.createElement('div'); bezel.className = 'crt-bezel';
           bezel.innerHTML = `<div class="crt-screen"><canvas id="sweepCanvas"></canvas><div class="crt-lbl l mono">LPF</div><div id="crtMode" class="crt-lbl r mono">${m.sweep === 0 ? 'STATIC' : m.sweep + ' BAR'}</div></div>`;
           sweepCanvas = bezel.querySelector('#sweepCanvas'); body.appendChild(bezel);
-          body.appendChild(makeKnob('underwater', 'depth'));
+          body.appendChild(makeKnob(modId, 'depth'));
           body.appendChild(makeDivider('SWEEP BARS'));
-          body.appendChild(makeSeg('underwater', 'sweep', [0, 1, 2, 4, 8], ['OFF', '1', '2', '4', '8'], 5, (val) => {
+          body.appendChild(makeSeg(modId, 'sweep', [0, 1, 2, 4, 8], ['OFF', '1', '2', '4', '8'], 5, (val) => {
             const cm = bezel.querySelector('#crtMode'); if (cm) cm.textContent = val === 0 ? 'STATIC' : `${val} BAR`;
           }));
           body.appendChild(makeDivider('FINE TUNE'));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('underwater', 'res', true)); p.appendChild(makeKnob('underwater', 'drive', true)); body.appendChild(p);
-          body.appendChild(makeSeg('underwater', 'curve', ['Log', 'Lin'], ['LOG', 'LIN'], 2));
-        } else if (modId === 'output') {
+          p.appendChild(makeKnob(modId, 'res', true)); p.appendChild(makeKnob(modId, 'drive', true)); body.appendChild(p);
+          body.appendChild(makeSeg(modId, 'curve', ['Log', 'Lin'], ['LOG', 'LIN'], 2));
+        } else if (type === 'output') {
           const vub = document.createElement('div'); vub.className = 'vu-bezel'; vub.innerHTML = `<canvas id="vuCanvas"></canvas>`;
           vuCanvas = vub.querySelector('#vuCanvas'); body.appendChild(vub);
           const pk = document.createElement('div'); pk.className = 'meter-panel mono';
@@ -3864,7 +4015,7 @@
           lufsReadoutEl = pk.querySelector('#lufsReadout'); grBarEl = pk.querySelector('#grBar'); grReadoutEl = pk.querySelector('#grReadout');
           const ceilLines = pk.querySelectorAll('.meter-ceil-line');
           const syncCeilLines = () => {
-            const c = state.modules.output.ceiling, pct = Math.max(0, Math.min(98, ((c + 48) / 51) * 100));
+            const c = m.ceiling, pct = Math.max(0, Math.min(98, ((c + 48) / 51) * 100));
             ceilLines.forEach(el => { el.style.display = c === 0 ? 'none' : 'block'; el.style.left = `${pct.toFixed(1)}%`; });
           };
           syncCeilLines();
@@ -3879,212 +4030,222 @@
           });
           pkReadoutEl.addEventListener('click', () => { heldPeakDb = -60; heldPeakNormL = 0; heldPeakNormR = 0; tip('Peak Hold Reset'); });
           body.appendChild(pk);
-          body.appendChild(makeKnob('output', 'threshold'));
-          body.appendChild(makeKnob('output', 'release'));
-          body.appendChild(makeKnob('output', 'trim'));
+          body.appendChild(makeKnob(modId, 'threshold'));
+          body.appendChild(makeKnob(modId, 'release'));
+          body.appendChild(makeKnob(modId, 'trim'));
           body.appendChild(makeDivider('CEILING'));
-          body.appendChild(makeSeg('output', 'ceiling', [-0.1, -0.3, -1.0, 0], ['-0.1', '-0.3', '-1.0', 'OFF'], 4, () => {
+          body.appendChild(makeSeg(modId, 'ceiling', [-0.1, -0.3, -1.0, 0], ['-0.1', '-0.3', '-1.0', 'OFF'], 4, () => {
             heldPeakDb = -60; syncCeilLines();
             if (!IS_PLUGIN && typeof syncAudioParams === 'function') syncAudioParams();
           }));
-          body.appendChild(makeKnob('output', 'masterMix', true));
-          body.appendChild(makeToggle('output', 'softClip', 'SOFT CLIP'));
-          body.appendChild(makeToggle('output', 'monoCheck', 'MONO CHECK'));
-        } else if (modId === 'tapeDrive') {
+          body.appendChild(makeKnob(modId, 'masterMix', true));
+          body.appendChild(makeToggle(modId, 'softClip', 'SOFT CLIP'));
+          body.appendChild(makeToggle(modId, 'monoCheck', 'MONO CHECK'));
+        } else if (type === 'tapeDrive') {
           const tvb = document.createElement('div'); tvb.className = 'vu-bezel'; tvb.innerHTML = `<canvas id="tapeVuCanvas"></canvas>`;
           tapeVuCanvas = tvb.querySelector('#tapeVuCanvas'); body.appendChild(tvb);
-          body.appendChild(makeKnob('tapeDrive', 'drive'));
-          body.appendChild(makeTargetSlider('tapeDrive'));
+          body.appendChild(makeKnob(modId, 'drive'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('tapeDrive', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f3 = document.createElement('div'); f3.className = 'knob-pair';
-          f3.appendChild(makeKnob('tapeDrive', 'focusLow', true));
-          f3.appendChild(makeKnob('tapeDrive', 'focusHigh', true));
+          f3.appendChild(makeKnob(modId, 'focusLow', true));
+          f3.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f3);
-          body.appendChild(makeDivider('SPEED (IPS)')); body.appendChild(makeSeg('tapeDrive', 'speed', ['7.5', '15', '30'], null, 3));
+          body.appendChild(makeDivider('SPEED (IPS)')); body.appendChild(makeSeg(modId, 'speed', ['7.5', '15', '30'], null, 3));
           body.appendChild(makeDivider('BIAS / TRIM'));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('tapeDrive', 'tone', true)); p.appendChild(makeKnob('tapeDrive', 'trim', true)); body.appendChild(p);
-        } else if (modId === 'glueComp') {
+          p.appendChild(makeKnob(modId, 'tone', true)); p.appendChild(makeKnob(modId, 'trim', true)); body.appendChild(p);
+        } else if (type === 'glueComp') {
           const gvb = document.createElement('div'); gvb.className = 'vu-bezel'; gvb.innerHTML = `<canvas id="glueVuCanvas"></canvas>`;
           glueVuCanvas = gvb.querySelector('#glueVuCanvas'); body.appendChild(gvb);
-          body.appendChild(makeKnob('glueComp', 'thresh'));
-          body.appendChild(makeTargetSlider('glueComp'));
-          body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('glueComp', 'focusEnabled', 'FOCUS ON'));
-          const f4 = document.createElement('div'); f4.className = 'knob-pair';
-          f4.appendChild(makeKnob('glueComp', 'focusLow', true));
-          f4.appendChild(makeKnob('glueComp', 'focusHigh', true));
-          body.appendChild(f4);
-          body.appendChild(makeDivider('RATIO')); body.appendChild(makeSeg('glueComp', 'ratio', ['2:1', '4:1', '10:1'], null, 3));
-          body.appendChild(makeDivider('ENVELOPE'));
-          const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('glueComp', 'attack', true)); p.appendChild(makeKnob('glueComp', 'release', true)); body.appendChild(p);
-          body.appendChild(makeKnob('glueComp', 'makeup', true));
-        } else if (modId === 'pump') {
+          if (m.voxMode) {
+            body.appendChild(makeKnob(modId, 'voxGate', true));
+            body.appendChild(makeKnob(modId, 'thresh', true));
+            body.appendChild(makeKnob(modId, 'voxGain', true));
+          } else {
+            body.appendChild(makeKnob(modId, 'thresh', true));
+            body.appendChild(makeSeg(modId, 'ratio', ['2:1', '4:1', '10:1'], null, 3));
+            body.appendChild(makeKnob(modId, 'attack', true));
+            body.appendChild(makeKnob(modId, 'release', true));
+            body.appendChild(makeKnob(modId, 'makeup', true));
+          }
+        } else if (type === 'pump') {
           const pb = document.createElement('div'); pb.className = 'oled-bezel';
           pb.innerHTML = `<div class="oled-screen"><canvas id="pumpCanvas"></canvas><div class="oled-lbl l mono" style="color:#5eead4;">PUMP</div><div id="pumpRateLbl" class="oled-lbl r mono" style="color:#5eead4;">${m.rate === '1B' ? '1 BAR' : m.rate}</div></div>`;
           pumpCanvas = pb.querySelector('#pumpCanvas'); body.appendChild(pb);
-          body.appendChild(makeKnob('pump', 'depth'));
+          body.appendChild(makeKnob(modId, 'depth'));
           body.appendChild(makeDivider('SYNC RATE'));
-          body.appendChild(makeSeg('pump', 'rate', ['1/4', '1/2', '1B'], ['1/4', '1/2', '1 BAR'], 3, (val) => {
+          body.appendChild(makeSeg(modId, 'rate', ['1/4', '1/2', '1B'], ['1/4', '1/2', '1 BAR'], 3, (val) => {
             const rl = pb.querySelector('#pumpRateLbl'); if (rl) rl.textContent = val === '1B' ? '1 BAR' : val;
           }));
           body.appendChild(makeDivider('CONTOUR'));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('pump', 'shape', true)); p.appendChild(makeKnob('pump', 'mix', true)); body.appendChild(p);
+          p.appendChild(makeKnob(modId, 'shape', true)); p.appendChild(makeKnob(modId, 'mix', true)); body.appendChild(p);
           body.appendChild(makeDivider('FILTER'));
-          body.appendChild(makeToggle('pump','filterEnabled','FILTER ON'));
-          ['cutoffLow','cutoffHigh','resonance','filterAmount','smooth','phase'].forEach(k => body.appendChild(makeKnob('pump',k,true)));
-        } else if (modId === 'lofiDrift') {
+          body.appendChild(makeToggle(modId,'filterEnabled','FILTER ON'));
+          ['cutoffLow','cutoffHigh','resonance','filterAmount','smooth','phase'].forEach(k => body.appendChild(makeKnob(modId,k,true)));
+        } else if (type === 'lofiDrift') {
           const lb = document.createElement('div'); lb.className = 'crt-bezel';
           lb.innerHTML = `<div class="crt-screen"><canvas id="lofiCanvas"></canvas><div class="crt-lbl l mono">VINYL</div><div class="crt-lbl r mono">${Math.round(m.bitCrush)}B</div></div>`;
           lofiCanvas = lb.querySelector('#lofiCanvas'); body.appendChild(lb);
-          body.appendChild(makeKnob('lofiDrift', 'wobble'));
+          body.appendChild(makeKnob(modId, 'wobble'));
           body.appendChild(makeDivider('NOISE / CRUSH'));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('lofiDrift', 'noise', true)); p.appendChild(makeKnob('lofiDrift', 'bitCrush', true)); body.appendChild(p);
-          body.appendChild(makeKnob('lofiDrift', 'lowPass', true));
-        } else if (modId === 'autoPan') {
+          p.appendChild(makeKnob(modId, 'noise', true)); p.appendChild(makeKnob(modId, 'bitCrush', true)); body.appendChild(p);
+          body.appendChild(makeKnob(modId, 'lowPass', true));
+        } else if (type === 'autoPan') {
           const ab = document.createElement('div'); ab.className = 'oled-bezel';
           ab.innerHTML = `<div class="oled-screen"><canvas id="autopanCanvas"></canvas><div class="oled-lbl l mono" style="color:#f9a8d4;">L</div><div class="oled-lbl r mono" style="color:#f9a8d4;">R</div></div>`;
           autopanCanvas = ab.querySelector('#autopanCanvas'); body.appendChild(ab);
-          body.appendChild(makeKnob('autoPan', 'depth'));
+          body.appendChild(makeKnob(modId, 'depth'));
           body.appendChild(makeDivider('WAVEFORM'));
-          body.appendChild(makeSeg('autoPan', 'wave', ['BLEND','SINE','TRI','SAW','SQUARE'], null, 3));
-          body.appendChild(makeDivider('RATE')); body.appendChild(makeSeg('autoPan', 'rate', ['1/8', '1/4', '1/2', '1B'], ['1/8', '1/4', '1/2', '1B'], 4));
+          body.appendChild(makeSeg(modId, 'wave', ['BLEND','SINE','TRI','SAW','SQUARE'], null, 3));
+          body.appendChild(makeDivider('RATE')); body.appendChild(makeSeg(modId, 'rate', ['1/8', '1/4', '1/2', '1B'], ['1/8', '1/4', '1/2', '1B'], 4));
           body.appendChild(makeDivider('MODULATION'));
           const p = document.createElement('div'); p.className = 'knob-pair';
-          p.appendChild(makeKnob('autoPan', 'phase', true)); p.appendChild(makeKnob('autoPan', 'smooth', true)); body.appendChild(p);
-        } else if (modId === 'input') {
+          p.appendChild(makeKnob(modId, 'phase', true)); p.appendChild(makeKnob(modId, 'smooth', true)); body.appendChild(p);
+        } else if (type === 'input') {
           const ivb = document.createElement('div'); ivb.className = 'vu-bezel'; ivb.innerHTML = `<canvas id="inputVuCanvas"></canvas>`;
           inputVuCanvas = ivb.querySelector('#inputVuCanvas'); body.appendChild(ivb);
-          body.appendChild(makeKnob('input', 'gain'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('input', 'pan', true)]));
+          body.appendChild(makeKnob(modId, 'gain'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'pan', true)]));
           body.appendChild(makeDivider('CHANNEL'));
-          body.appendChild(makeToggle('input', 'polarity', 'INVERT POLARITY'));
-          body.appendChild(makeToggle('input', 'mono', 'MONO SUM'));
-        } else if (modId === 'eq') {
+          body.appendChild(makeToggle(modId, 'polarity', 'INVERT POLARITY'));
+          body.appendChild(makeToggle(modId, 'mono', 'MONO SUM'));
+        } else if (type === 'eq') {
           const eqb = document.createElement('div'); eqb.className = 'oled-bezel eq-display';
-          eqb.innerHTML = `<div class="oled-screen"><canvas id="eqCanvas"></canvas><div class="oled-lbl l mono">Q6</div><div class="oled-lbl r mono">20-20k</div></div>`;
+          eqb.innerHTML = `<div class="oled-screen"><canvas id="eqCanvas"></canvas><div class="oled-lbl l mono">Q24</div><div class="oled-lbl r mono">20-20k</div></div>`;
           eqCanvas = eqb.querySelector('#eqCanvas'); body.appendChild(eqb);
-          body.appendChild(makeKnob('eq', 'outGain'));
-          body.appendChild(makeTargetSlider('eq'));
+          body.appendChild(extraEqInspector(modId));
+          body.appendChild(makeKnob(modId, 'outGain'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('eq', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f5 = document.createElement('div'); f5.className = 'knob-pair';
-          f5.appendChild(makeKnob('eq', 'focusLow', true));
-          f5.appendChild(makeKnob('eq', 'focusHigh', true));
+          f5.appendChild(makeKnob(modId, 'focusLow', true));
+          f5.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f5);
           body.appendChild(makeDivider('HIGH-PASS'));
-          body.appendChild(makeToggle('eq', 'hpOn', 'HP ON'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('eq', 'hpFreq', true)]));
-          body.appendChild(makeSeg('eq', 'hpSlope', [12, 24, 36, 48], ['12', '24', '36', '48'], 4));
+          body.appendChild(makeToggle(modId, 'hpOn', 'HP ON'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'hpFreq', true)]));
+          body.appendChild(makeSeg(modId, 'hpSlope', [12, 24, 36, 48], ['12', '24', '36', '48'], 4));
           body.appendChild(makeDivider('LOW SHELF'));
-          body.appendChild(makeToggle('eq', 'lsOn', 'LS ON'));
-          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'lsFreq', true), makeKnob('eq', 'lsGain', true), makeKnob('eq', 'lsQ', true)]));
+          body.appendChild(makeToggle(modId, 'lsOn', 'LS ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob(modId, 'lsFreq', true), makeKnob(modId, 'lsGain', true), makeKnob(modId, 'lsQ', true)]));
           body.appendChild(makeDivider('BELL 1'));
-          body.appendChild(makeToggle('eq', 'b1On', 'BELL 1 ON'));
-          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'b1Freq', true), makeKnob('eq', 'b1Gain', true), makeKnob('eq', 'b1Q', true)]));
+          body.appendChild(makeToggle(modId, 'b1On', 'BELL 1 ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob(modId, 'b1Freq', true), makeKnob(modId, 'b1Gain', true), makeKnob(modId, 'b1Q', true)]));
           body.appendChild(makeDivider('BELL 2'));
-          body.appendChild(makeToggle('eq', 'b2On', 'BELL 2 ON'));
-          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'b2Freq', true), makeKnob('eq', 'b2Gain', true), makeKnob('eq', 'b2Q', true)]));
+          body.appendChild(makeToggle(modId, 'b2On', 'BELL 2 ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob(modId, 'b2Freq', true), makeKnob(modId, 'b2Gain', true), makeKnob(modId, 'b2Q', true)]));
           body.appendChild(makeDivider('HIGH SHELF'));
-          body.appendChild(makeToggle('eq', 'hsOn', 'HS ON'));
-          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('eq', 'hsFreq', true), makeKnob('eq', 'hsGain', true), makeKnob('eq', 'hsQ', true)]));
+          body.appendChild(makeToggle(modId, 'hsOn', 'HS ON'));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob(modId, 'hsFreq', true), makeKnob(modId, 'hsGain', true), makeKnob(modId, 'hsQ', true)]));
           body.appendChild(makeDivider('LOW-PASS'));
-          body.appendChild(makeToggle('eq', 'lpOn', 'LP ON'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('eq', 'lpFreq', true)]));
-          body.appendChild(makeSeg('eq', 'lpSlope', [12, 24, 36, 48], ['12', '24', '36', '48'], 4));
-        } else if (modId === 'comp') {
+          body.appendChild(makeToggle(modId, 'lpOn', 'LP ON'));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'lpFreq', true)]));
+          body.appendChild(makeSeg(modId, 'lpSlope', [12, 24, 36, 48], ['12', '24', '36', '48'], 4));
+        } else if (type === 'comp') {
           const cvb = document.createElement('div'); cvb.className = 'vu-bezel'; cvb.innerHTML = `<canvas id="compVuCanvas"></canvas>`;
           compVuCanvas = cvb.querySelector('#compVuCanvas'); body.appendChild(cvb);
-          body.appendChild(makeKnob('comp', 'thresh'));
-          body.appendChild(makeTargetSlider('comp'));
+          body.appendChild(makeSeg(modId, 'model', ['BLACK','BLUE','CLEAN'], ['Black','Blue','Clean'], 3, () => renderRack()));
+          body.appendChild(makeKnob(modId, state.modules[modId].model === 'CLEAN' ? 'thresh' : 'input'));
+          if (state.modules[modId].model !== 'CLEAN')
+            body.appendChild(makeSeg(modId, 'ratioMode', ['4','8','12','20','ALL'], ['4','8','12','20','All'], 5));
+          body.appendChild(makeToggle(modId, 'autoMakeup', 'AUTO MAKEUP'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('comp', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f6 = document.createElement('div'); f6.className = 'knob-pair';
-          f6.appendChild(makeKnob('comp', 'focusLow', true));
-          f6.appendChild(makeKnob('comp', 'focusHigh', true));
+          f6.appendChild(makeKnob(modId, 'focusLow', true));
+          f6.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f6);
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('comp', 'ratio', false), makeKnob('comp', 'makeup', false)]));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, state.modules[modId].model === 'CLEAN' ? 'ratio' : 'makeup', false), makeKnob(modId, 'mix', false)]));
           body.appendChild(makeDivider('DETECT'));
-          body.appendChild(makeSeg('comp', 'detect', ['PEAK', 'RMS'], ['PEAK', 'RMS'], 2));
-          body.appendChild(makeSeg('comp', 'useSc', [false,true], ['Internal','DAW SC'], 2));
+          body.appendChild(makeSeg(modId, 'detect', ['PEAK', 'RMS'], ['PEAK', 'RMS'], 2));
+          body.appendChild(makeSeg(modId, 'useSc', [false,true], ['Internal','DAW SC'], 2));
           body.appendChild(makeDivider('TIMING'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('comp', 'attack', true), makeKnob('comp', 'release', true)]));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('comp', 'knee', true), makeKnob('comp', 'scHpf', true)]));
-          body.appendChild(makeKnob('comp', 'mix', true));
-        } else if (modId === 'gate') {
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'attack', true), makeKnob(modId, 'release', true)]));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'knee', true), makeKnob(modId, 'scHpf', true)]));
+        } else if (type === 'gate') {
           const gb = document.createElement('div'); gb.className = 'oled-bezel gate-display';
           gb.innerHTML = `<div class="oled-screen"><canvas id="gateCanvas" aria-label="Gate input and output peak history"></canvas></div>`;
           gateCanvas = gb.querySelector('#gateCanvas'); body.appendChild(gb);
-          body.appendChild(makeKnob('gate', 'thresh'));
-          body.appendChild(makeTargetSlider('gate'));
+          const modeSelect = makeChoiceSelect(modId, 'mode', ['NOISE','GATE'], ['Noise reduction','Gate']);
+          modeSelect.classList.add('gate-mode-select');
+          body.appendChild(modeSelect);
+          modeSelect.addEventListener('change', () => renderRack());
+          if (state.modules[modId].mode === 'NOISE') {
+            body.appendChild(makeKnob(modId, 'reduction'));
+          } else {
+            body.appendChild(makeKnob(modId, 'thresh'));
+            body.appendChild(makeTargetSlider(modId));
+            body.appendChild(makeDivider('RANGE'));
+            body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'range', false), makeKnob(modId, 'hold', false)]));
+            body.appendChild(makeDivider('TIMING'));
+            body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'attack', true), makeKnob(modId, 'release', true)]));
+            body.appendChild(makeKnob(modId, 'scHpf', true));
+          }
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('gate', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f7 = document.createElement('div'); f7.className = 'knob-pair';
-          f7.appendChild(makeKnob('gate', 'focusLow', true));
-          f7.appendChild(makeKnob('gate', 'focusHigh', true));
+          f7.appendChild(makeKnob(modId, 'focusLow', true));
+          f7.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f7);
-          body.appendChild(makeDivider('RANGE'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('gate', 'range', false), makeKnob('gate', 'hold', false)]));
-          body.appendChild(makeDivider('TIMING'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('gate', 'attack', true), makeKnob('gate', 'release', true)]));
-          body.appendChild(makeKnob('gate', 'scHpf', true));
           body.appendChild(makeDivider('DETECTOR'));
-          body.appendChild(makeSeg('gate','useSc',[false,true],['Internal','DAW SC'],2));
-        } else if (modId === 'transient') {
+          body.appendChild(makeSeg(modId,'useSc',[false,true],['Internal','DAW SC'],2));
+        } else if (type === 'transient') {
           const trb = document.createElement('div'); trb.className = 'oled-bezel';
           trb.innerHTML = `<div class="oled-screen"><canvas id="transientCanvas"></canvas><div class="oled-lbl l mono" style="color:#67e8f9;">SMACK</div><div class="oled-lbl r mono" style="color:#67e8f9;">ENV</div></div>`;
           transientCanvas = trb.querySelector('#transientCanvas'); body.appendChild(trb);
-          body.appendChild(makeTargetSlider('transient'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('transient', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f8 = document.createElement('div'); f8.className = 'knob-pair';
-          f8.appendChild(makeKnob('transient', 'focusLow', true));
-          f8.appendChild(makeKnob('transient', 'focusHigh', true));
+          f8.appendChild(makeKnob(modId, 'focusLow', true));
+          f8.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f8);
           body.appendChild(makeDivider('ENVELOPE'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('transient', 'attack', false), makeKnob('transient', 'sustain', false)]));
-        } else if (modId === 'deEsser') {
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'attack', false), makeKnob(modId, 'sustain', false)]));
+        } else if (type === 'deEsser') {
           const deb = document.createElement('div'); deb.className = 'oled-bezel';
           deb.innerHTML = `<div class="oled-screen"><canvas id="deesserCanvas"></canvas><div class="oled-lbl l mono" style="color:#fda4af;">DE-ESS</div><div class="oled-lbl r mono" style="color:#fda4af;">SIB</div></div>`;
           deesserCanvas = deb.querySelector('#deesserCanvas'); body.appendChild(deb);
-          body.appendChild(makeKnob('deEsser', 'thresh'));
-          body.appendChild(makeTargetSlider('deEsser'));
+          body.appendChild(makeKnob(modId, 'thresh'));
+          body.appendChild(makeTargetSlider(modId));
           body.appendChild(makeDivider('FOCUS'));
-          body.appendChild(makeToggle('deEsser', 'focusEnabled', 'FOCUS ON'));
+          body.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS ON'));
           const f9 = document.createElement('div'); f9.className = 'knob-pair';
-          f9.appendChild(makeKnob('deEsser', 'focusLow', true));
-          f9.appendChild(makeKnob('deEsser', 'focusHigh', true));
+          f9.appendChild(makeKnob(modId, 'focusLow', true));
+          f9.appendChild(makeKnob(modId, 'focusHigh', true));
           body.appendChild(f9);
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('deEsser', 'freq', false), makeKnob('deEsser', 'ratio', false)]));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'freq', false), makeKnob(modId, 'ratio', false)]));
           body.appendChild(makeDivider('TIMING'));
-          body.appendChild(makeKnobGroup('knob-pair', [makeKnob('deEsser', 'attack', true), makeKnob('deEsser', 'release', true)]));
-          body.appendChild(makeKnob('deEsser', 'mix', true));
+          body.appendChild(makeKnobGroup('knob-pair', [makeKnob(modId, 'attack', true), makeKnob(modId, 'release', true)]));
+          body.appendChild(makeKnob(modId, 'mix', true));
           body.appendChild(makeDivider('DETECTOR'));
-          body.appendChild(makeSeg('deEsser','useSc',[false,true],['Internal','DAW SC'],2));
-        } else if (modId === 'rider') {
+          body.appendChild(makeSeg(modId,'useSc',[false,true],['Internal','DAW SC'],2));
+        } else if (type === 'rider') {
           const rdb = document.createElement('div'); rdb.className = 'oled-bezel'; rdb.style.height = '72px';
           rdb.innerHTML = `<div class="oled-screen"><canvas id="riderCanvas"></canvas><div class="oled-lbl l mono" style="color:#7dd3fc;">RIDER</div><div class="oled-lbl r mono" style="color:#7dd3fc;">${m.target.toFixed(0)}dB</div></div>`;
           riderCanvas = rdb.querySelector('#riderCanvas'); body.appendChild(rdb);
-          body.appendChild(makeKnob('rider', 'target'));
+          body.appendChild(makeKnob(modId, 'target'));
           body.appendChild(makeDivider('RIDE WINDOW'));
           const p1 = document.createElement('div'); p1.className = 'knob-pair';
-          p1.appendChild(makeKnob('rider', 'range', true)); p1.appendChild(makeKnob('rider', 'speed', true)); body.appendChild(p1);
-          body.appendChild(makeKnob('rider', 'floor', true));
-          body.appendChild(makeDivider('DETECTOR')); body.appendChild(makeSeg('rider','useSc',[false,true],['Internal','DAW SC'],2));
-        } else if (modId === 'spacer') {
+          p1.appendChild(makeKnob(modId, 'range', true)); p1.appendChild(makeKnob(modId, 'speed', true)); body.appendChild(p1);
+          body.appendChild(makeKnob(modId, 'floor', true));
+          body.appendChild(makeDivider('DETECTOR')); body.appendChild(makeSeg(modId,'useSc',[false,true],['Internal','DAW SC'],2));
+        } else if (type === 'spacer') {
           const spb = document.createElement('div'); spb.className = 'oled-bezel'; spb.style.height = '64px';
           spb.innerHTML = `<div class="oled-screen"><canvas id="spacerCanvas"></canvas><div class="oled-lbl l mono" style="color:#93c5fd;">CARVE</div><div class="oled-lbl r mono" style="color:#93c5fd;">SC</div></div>`;
           spacerCanvas = spb.querySelector('#spacerCanvas'); body.appendChild(spb);
-          body.appendChild(makeKnob('spacer', 'amount'));
+          body.appendChild(makeKnob(modId, 'amount'));
           body.appendChild(makeDivider('DYNAMICS'));
-          body.appendChild(makeKnob('spacer', 'range', true));
+          body.appendChild(makeKnob(modId, 'range', true));
           const p2 = document.createElement('div'); p2.className = 'knob-pair';
-          p2.appendChild(makeKnob('spacer', 'attack', true)); p2.appendChild(makeKnob('spacer', 'release', true)); body.appendChild(p2);
-        } else if (modId === 'multiband') {
+          p2.appendChild(makeKnob(modId, 'attack', true)); p2.appendChild(makeKnob(modId, 'release', true)); body.appendChild(p2);
+        } else if (type === 'multiband') {
           const mbb = document.createElement('div'); mbb.className = 'oled-bezel'; mbb.style.height = '68px';
           mbb.innerHTML = `<div class="oled-screen"><canvas id="multibandCanvas"></canvas><div class="oled-lbl l mono" style="color:#67e8f9;">C6</div><div class="oled-lbl r mono" style="color:#67e8f9;">4-BAND</div></div>`;
           multibandCanvas = mbb.querySelector('#multibandCanvas'); body.appendChild(mbb);
@@ -4093,10 +4254,10 @@
           const renderBandKnobs = () => {
             bHost.innerHTML = '';
             const idx = multibandBand;
-            bHost.appendChild(makeKnob('multiband', `th${idx}`));
+            bHost.appendChild(makeKnob(modId, `th${idx}`));
             const bp = document.createElement('div'); bp.className = 'knob-pair';
-            bp.appendChild(makeKnob('multiband', `ra${idx}`, true));
-            bp.appendChild(makeKnob('multiband', `g${idx}`, true));
+            bp.appendChild(makeKnob(modId, `ra${idx}`, true));
+            bp.appendChild(makeKnob(modId, `g${idx}`, true));
             bHost.appendChild(bp);
           };
           [['LOW', 1], ['L-M', 2], ['H-M', 3], ['HI', 4]].forEach(([lbl, idx]) => {
@@ -4114,38 +4275,61 @@
           renderBandKnobs();
           body.appendChild(bHost);
           body.appendChild(makeDivider('XOVER'));
-          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('multiband', 'x1', true), makeKnob('multiband', 'x2', true), makeKnob('multiband', 'x3', true)]));
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob(modId, 'x1', true), makeKnob(modId, 'x2', true), makeKnob(modId, 'x3', true)]));
           body.appendChild(makeDivider('GLOBAL'));
-          body.appendChild(makeKnobGroup('knob-trio', [makeKnob('multiband', 'attack', true), makeKnob('multiband', 'release', true), makeKnob('multiband', 'mix', true)]));
-        } else if (modId === 'resonance') {
+          body.appendChild(makeKnobGroup('knob-trio', [makeKnob(modId, 'attack', true), makeKnob(modId, 'release', true), makeKnob(modId, 'mix', true)]));
+        } else if (type === 'resonance') {
           const rsb = document.createElement('div'); rsb.className = 'oled-bezel'; rsb.style.height = '64px';
           rsb.innerHTML = `<div class="oled-screen"><canvas id="resonanceCanvas"></canvas><div class="oled-lbl l mono" style="color:#5eead4;">SILK</div><div class="oled-lbl r mono" style="color:#5eead4;">RES</div></div>`;
           resonanceCanvas = rsb.querySelector('#resonanceCanvas'); body.appendChild(rsb);
-          body.appendChild(makeKnob('resonance', 'depth'));
+          body.appendChild(makeKnob(modId, 'depth'));
           body.appendChild(makeDivider('FOCUS BAND'));
           const p3 = document.createElement('div'); p3.className = 'knob-pair';
-          p3.appendChild(makeKnob('resonance', 'low', true)); p3.appendChild(makeKnob('resonance', 'high', true)); body.appendChild(p3);
+          p3.appendChild(makeKnob(modId, 'low', true)); p3.appendChild(makeKnob(modId, 'high', true)); body.appendChild(p3);
           body.appendChild(makeDivider('RESPONSE'));
           const p4 = document.createElement('div'); p4.className = 'knob-pair';
-          p4.appendChild(makeKnob('resonance', 'speed', true)); p4.appendChild(makeKnob('resonance', 'mix', true)); body.appendChild(p4);
-        } else if (modId === 'voice') {
+          p4.appendChild(makeKnob(modId, 'speed', true)); p4.appendChild(makeKnob(modId, 'mix', true)); body.appendChild(p4);
+        } else if (type === 'voice') {
           const vvb = document.createElement('div'); vvb.className = 'vu-bezel'; vvb.innerHTML = `<canvas id="voiceVuCanvas"></canvas>`;
           voiceVuCanvas = vvb.querySelector('#voiceVuCanvas'); body.appendChild(vvb);
-          body.appendChild(makeKnob('voice', 'amount'));
+          body.appendChild(makeKnob(modId, 'amount'));
           body.appendChild(makeDivider('CHARACTER'));
-          body.appendChild(makeKnob('voice', 'tone', true));
+          body.appendChild(makeKnob(modId, 'tone', true));
           const p5 = document.createElement('div'); p5.className = 'knob-pair';
-          p5.appendChild(makeKnob('voice', 'doubler', true)); p5.appendChild(makeKnob('voice', 'space', true)); body.appendChild(p5);
-        } else if (modId === 'delay') {
-          body.appendChild(makeDivider('TIME'));
-          body.appendChild(makeSeg('delay','sync',['1/8','1/8D','1/4','1/4D','1/2'],null,3));
-          body.appendChild(makeKnob('delay','feedback')); body.appendChild(makeKnob('delay','mix'));
-        } else if (modId === 'reverb') {
+          p5.appendChild(makeKnob(modId, 'doubler', true)); p5.appendChild(makeKnob(modId, 'space', true)); body.appendChild(p5);
+        } else if (type === 'delay') {
+          body.appendChild(makeSeg(modId,'timing',['HOST','BPM','MS'],null,3));
+          body.appendChild(makeSeg(modId,'routing',['STEREO','PING','DUAL'],null,3));
+          if (m.timing === 'MS') body.appendChild(makeKnob(modId,'ms',true));
+          else body.appendChild(makeSeg(modId,'sync',['1/8','1/8D','1/4','1/4D','1/2'],null,3));
+          body.appendChild(makeKnob(modId,'feedback',true)); body.appendChild(makeKnob(modId,'mix',true));
+          body.appendChild(makeKnob(modId,'modDepth',true)); body.appendChild(makeKnob(modId,'modRate',true));
+          } else if (type === 'reverb' && m.vintage) {
+          body.appendChild(makeChoiceSelect(modId,'vMode',vintageModes,vintageLabels));
+          body.appendChild(makeKnob(modId,'vDecay',true));
+          body.appendChild(makeKnob(modId,'mix',true));
+        } else if (type === 'reverb') {
           body.appendChild(makeDivider('ROOM TYPE'));
-          body.appendChild(makeSeg('reverb','type',['HALL','PLATE','ROOM','SHIMMER','SPRING'],null,3));
-          ['decay','preDelay','damping','mix'].forEach(k => body.appendChild(makeKnob('reverb',k,true)));
+          body.appendChild(makeSeg(modId,'type',['HALL','PLATE','ROOM','SHIMMER','SPRING'],null,3));
+          ['decay','preDelay','damping','mix'].forEach(k => body.appendChild(makeKnob(modId,k,true)));
         }
 
+        if (expandedModules.has(modId)) {
+          const advanced = document.createElement('div'); advanced.className = 'rack-expanded';
+          const caption = document.createElement('div'); caption.className = 'section-divider'; caption.textContent = 'SETTINGS';
+          advanced.appendChild(caption);
+          const defs = MODULES[modId].params;
+          Object.keys(defs).forEach(key => {
+            const d = defs[key];
+            if (d.min !== undefined && d.max !== undefined) advanced.appendChild(makeKnob(modId, key, true));
+          });
+          if (MODULES[modId].params.focusLow) {
+            advanced.appendChild(makeToggle(modId, 'focusEnabled', 'FOCUS'));
+            advanced.appendChild(makeKnob(modId, 'focusLow', true));
+            advanced.appendChild(makeKnob(modId, 'focusHigh', true));
+          }
+          body.appendChild(advanced);
+        }
         strip.appendChild(body);
         const bs = document.createElement('div'); bs.className = 'strip-screws bot';
         bs.innerHTML = `<div class="hex-screw"></div><div class="hex-screw"></div>`;
@@ -4156,6 +4340,11 @@
         ftr.innerHTML = `<span>OUT</span><div class="out-gain-bar"><div class="out-gain-fill"></div></div><span>0.0dB</span>`;
         slot.appendChild(ftr);
         bay.appendChild(slot);
+        slot.querySelectorAll('canvas[id]').forEach(canvas => {
+          rackDisplays.push({canvas, kind: canvas.id, id: modId, type});
+          canvas.removeAttribute('id');
+          if (type === 'eq') bindEqCanvas(canvas, modId);
+        });
       });
 
       if (!state.order.length) {
@@ -4172,9 +4361,12 @@
           if (!def) return;
           const item = document.createElement('div');
           item.className = 'rack-summary-item';
-          item.title = `Open ${def.name} Independent Plugin`;
+          item.title = `Show ${def.name} in rack`;
           item.innerHTML = `<span class="sum-letter">${slotLetters[idx] || idx + 1}</span><span>${def.name}</span>`;
-          item.addEventListener('click', () => openStandalone(modId));
+          item.addEventListener('click', () => {
+            const slot = document.querySelector('.vmr-slot[data-module="' + modId + '"]');
+            if (slot) slot.scrollIntoView({block:'nearest', inline:'nearest', behavior:'smooth'});
+          });
           sumBar.appendChild(item);
         });
       }
@@ -4203,9 +4395,9 @@
         btn.draggable = false;
         btn.addEventListener('pointerdown', e => beginBrowserDrag(e, id, btn));
         btn.title = 'Double-click to add, or drag to a rack position';
-        btn.addEventListener('dblclick', () => placeModule(id, state.order.includes('output') ? state.order.indexOf('output') : state.order.length));
+        btn.addEventListener('dblclick', () => placeModule(id, state.order.includes('output') ? state.order.indexOf('output') : state.order.length, true));
         btn.addEventListener('keydown', e => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); placeModule(id, state.order.length); }
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); placeModule(id, state.order.length, true); }
         });
         list.appendChild(btn);
       });
@@ -4251,27 +4443,40 @@
       bay.querySelectorAll('.vmr-slot').forEach(el => el.classList.remove('insert-before','insert-after'));
       if (d.ghost) { d.ghost.remove(); e.preventDefault(); }
       try { if (d.button.hasPointerCapture(d.pointer)) d.button.releasePointerCapture(d.pointer); } catch (_) {}
-      if (!cancelled && d.ghost && d.position !== null) placeModule(d.id, d.position);
+      if (!cancelled && d.ghost && d.position !== null) placeModule(d.id, d.position, true);
     }
     document.addEventListener('pointermove', updateBrowserDrag, {passive:false});
     document.addEventListener('pointerup', e => finishBrowserDrag(e));
     document.addEventListener('pointercancel', e => finishBrowserDrag(e, true));
     window.addEventListener('blur', () => { if (browserDrag) finishBrowserDrag({pointerId:browserDrag.pointer,preventDefault(){}}, true); });
 
-    function placeModule(id, position) {
+    function placeModule(id, position, create = false) {
       if (!MODULES[id]) return;
-      const old = state.order.indexOf(id);
+      const isInstance = id.includes('~');
+      const old = !create && (isInstance || dragId === id) ? state.order.indexOf(id) : -1;
       if (old < 0 && state.order.length >= MAX_SLOTS) { tip('Rack limit reached (25 slots)'); return; }
+      let instance = id;
       if (old >= 0) {
         state.order.splice(old, 1);
         if (old < position) --position;
       } else {
-        const pid = id + '.enabled';
-        beginGesture(pid); state.modules[id].enabled = true; emitParam(id, 'enabled', true); endGesture(pid);
+        const type = moduleType(id);
+        if (state.order.includes(instance) || isInstance) {
+          let bank = 1;
+          while (bank <= 24 && state.order.some(x => x.endsWith('~' + bank))) bank++;
+          if (bank > 24) { tip('No free instance'); return; }
+          instance = type + '~' + bank;
+          ensureInstance(instance);
+          emitJuceEvent('drenchResetCopy', {id: instance});
+          state.modules[instance] = cloneDef(type);
+          Object.entries(state.modules[instance]).forEach(([key, value]) => emitParam(instance, key, value));
+        } else ensureInstance(instance);
+        const pid = instance + '.enabled';
+        beginGesture(pid); state.modules[instance].enabled = true; emitParam(instance, 'enabled', true); endGesture(pid);
       }
-      state.order.splice(Math.max(0, Math.min(position, state.order.length)), 0, id);
+      state.order.splice(Math.max(0, Math.min(position, state.order.length)), 0, instance);
       renderRack(); renderBrowser(); emitUiState(old < 0 ? 'insert' : 'reorder');
-      tip((old < 0 ? 'Added ' : 'Moved ') + MODULES[id].name);
+      tip((old < 0 ? 'Added ' : 'Moved ') + MODULES[instance].name);
     }
     const rackDropArea = document.getElementById('rackBay');
     rackDropArea.addEventListener('dragover', e => {
@@ -4328,7 +4533,7 @@
       soloModId = null;
       state.order = [...p.order];
       state.modules = baseModules();
-      Object.keys(p.modules).forEach(id => { state.modules[id] = Object.assign(cloneDef(id), p.modules[id]); });
+      Object.keys(p.modules).forEach(id => { if (ensureInstance(id)) state.modules[id] = Object.assign(cloneDef(moduleType(id)), p.modules[id]); });
       state.magnitude = 100;
       syncMagnitudeUI();
       renderPresetSelect(); renderRack(); renderBrowser();
@@ -4423,12 +4628,7 @@
       cv.getContext('2d').setTransform(w / r.width, 0, 0, h / r.height, 0, 0);
     }
     function resizeCanvases() {
-      [
-        sweepCanvas, vuCanvas, toneCanvas, widthCanvas,
-        tapeVuCanvas, glueVuCanvas, pumpCanvas, lofiCanvas, autopanCanvas,
-        inputVuCanvas, eqCanvas, compVuCanvas, gateCanvas, transientCanvas, deesserCanvas,
-        riderCanvas, spacerCanvas, multibandCanvas, resonanceCanvas, voiceVuCanvas
-      ].forEach(fitCanvas);
+      document.querySelectorAll('#rackBay canvas').forEach(fitCanvas);
       if (standaloneCanvas) fitCanvas(standaloneCanvas);
     }
     function updateStageScale() {
@@ -4530,50 +4730,66 @@
       });
     }
 
-    const spectrumDisplays = {};
+    const spectrumDisplays = {}, spectrumTargets = {};
+    let spectrumTime = 0;
     function updateSpectrumDisplays() {
-      for (const id of ['tone','eq','deEsser','spacer','multiband','resonance']) {
-        const data = hostMeterData?.modules?.[id];
-        if (!data?.signal || !data.spectrum?.length) { delete spectrumDisplays[id]; continue; }
-        const old = spectrumDisplays[id];
-        spectrumDisplays[id] = data.spectrum.map((v, i) => {
-          if (!old || old.length !== data.spectrum.length) return v;
-          return old[i] + (v - old[i]) * (v > old[i] ? .55 : .14);
+      for (const id of Object.keys(spectrumTargets)) {
+        if (!hostMeterData?.modules?.[id]?.spectrum?.length) spectrumTargets[id] = spectrumTargets[id].map(() => 0);
+      }
+      for (const [id, data] of Object.entries(hostMeterData?.modules || {})) {
+        if (!data.spectrum?.length) continue;
+        const raw = data.spectrum;
+        spectrumTargets[id] = raw.map((v, i) => {
+          if (!data.signal) return 0;
+          const at = j => Math.max(0, Math.min(1, raw[Math.max(0, Math.min(raw.length - 1, j))] || 0));
+          return (at(i - 2) + 2 * at(i - 1) + 3 * at(i) + 2 * at(i + 1) + at(i + 2)) / 9;
         });
       }
     }
+    function advanceSpectra(now) {
+      const dt = spectrumTime ? Math.min(.1, (now - spectrumTime) / 1000) : 0;
+      spectrumTime = now;
+      for (const [id, target] of Object.entries(spectrumTargets)) {
+        const old = spectrumDisplays[id] || new Array(target.length).fill(0);
+        spectrumDisplays[id] = target.map((v, i) => {
+          const prev = old[i] || 0, tau = v > prev ? .14 : .42;
+          const next = prev + (v - prev) * (1 - Math.exp(-dt / tau));
+          return Math.abs(next - v) < .0008 ? v : next;
+        });
+        if (!hostMeterData?.modules?.[id]?.spectrum?.length && spectrumDisplays[id].every(v => v === 0)) {
+          delete spectrumDisplays[id]; delete spectrumTargets[id];
+        }
+      }
+    }
     function drawLiveSpectrum(ctx, w, h, id) {
-      const bins = spectrumDisplays[id];
+      const bins = spectrumDisplays[visualInstance || id];
       if (!bins || bins.length < 2) return;
-      ctx.save();
-      ctx.beginPath();
+      ctx.save(); ctx.beginPath();
       bins.forEach((v, i) => {
         const x = i * w / (bins.length - 1), y = h - 3 - Math.max(0, Math.min(1, v)) * (h - 8);
         if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
-      ctx.strokeStyle = 'rgba(100, 190, 227, .85)'; ctx.lineWidth = 1.15; ctx.stroke();
+      ctx.strokeStyle = 'rgba(100, 190, 227, .85)'; ctx.lineWidth = 1.15; ctx.lineJoin = 'round'; ctx.stroke();
       ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
       const fill = ctx.createLinearGradient(0, 0, 0, h);
-      fill.addColorStop(0, 'rgba(69, 161, 201, .42)');
-      fill.addColorStop(1, 'rgba(69, 161, 201, .05)');
+      fill.addColorStop(0, 'rgba(69, 161, 201, .42)'); fill.addColorStop(1, 'rgba(69, 161, 201, .05)');
       ctx.fillStyle = fill; ctx.fill(); ctx.restore();
     }
-    const riderLevelHistory = new Array(64).fill(0);
-    let riderLevelBucket = -1;
+    const riderHistories = {};
     function updateRiderLevelHistory() {
-      const data = hostMeterData?.modules?.rider;
-      if (!data?.wave?.length) {
-        riderLevelHistory.fill(0); riderLevelBucket = -1; return;
-      }
       const bucket = Math.floor(performance.now() / 64);
-      if (riderLevelBucket < 0 || bucket - riderLevelBucket >= 64) {
-        riderLevelHistory.fill(0); riderLevelBucket = bucket;
+      for (const [id, data] of Object.entries(hostMeterData?.modules || {})) {
+        if (moduleType(id) !== 'rider') continue;
+        const history = riderHistories[id] || (riderHistories[id] = { bucket, values: new Array(64).fill(0) });
+        if (bucket - history.bucket >= 64 || bucket < history.bucket) {
+          history.values.fill(0); history.bucket = bucket;
+        }
+        while (history.bucket < bucket) {
+          history.values.shift(); history.values.push(0); history.bucket++;
+        }
+        const peak = data.signal && data.wave?.length ? Math.max(...data.wave.map(Math.abs)) : 0;
+        history.values[63] = Math.max(history.values[63], peak);
       }
-      while (riderLevelBucket < bucket) {
-        riderLevelHistory.shift(); riderLevelHistory.push(0); riderLevelBucket++;
-      }
-      const peak = data.signal ? Math.max(...data.wave.map(Math.abs)) : 0;
-      riderLevelHistory[63] = Math.max(riderLevelHistory[63], peak);
     }
     function drawToneCurve(ctx, w, h) {
       if (w <= 0 || h <= 0) return;
@@ -4614,7 +4830,7 @@
       ctx.beginPath(); ctx.moveTo(cx, 3); ctx.lineTo(cx, h - 3);
       ctx.moveTo(cx - scale, cy - scale); ctx.lineTo(cx + scale, cy + scale);
       ctx.moveTo(cx + scale, cy - scale); ctx.lineTo(cx - scale, cy + scale); ctx.stroke();
-      const samples = hostMeterData?.modules?.width?.stereo;
+      const samples = hostMeterData?.modules?.[visualInstance || 'width']?.stereo;
       if (!samples) return;
       ctx.beginPath();
       for (let i = 0; i + 1 < samples.length; i += 2) {
@@ -4672,8 +4888,8 @@
 
     function drawGlueVU(ctx, w, h, lvl) {
       const m = state.modules.glueComp, on = !state.globalBypass && m.enabled;
-      const grNorm = on ? Math.min(0.95, Math.max(0.05, ((0 - m.thresh) / 30) * lvl * 0.85)) : 0.04;
-      drawAnalogMeter(ctx, w, h, grNorm, `SSL GR · ${m.ratio}`, '#fef9e7', '#d4be8a', '#b91c1c');
+      const level = on ? Math.max(0.04, Math.min(0.98, lvl)) : 0.04;
+      drawAnalogMeter(ctx, w, h, level, m.voxMode ? 'VOCAL LEVEL' : 'BUS LEVEL', '#fef9e7', '#d4be8a', '#b91c1c');
     }
 
     function drawInputVU(ctx, w, h, lvl) {
@@ -4683,9 +4899,31 @@
     }
 
     function drawCompVU(ctx, w, h, lvl) {
-      const m = state.modules.comp, on = !state.globalBypass && m.enabled;
-      const gr = on ? Math.min(0.95, Math.max(0.06, ((0 - m.thresh) / 40) * lvl * 0.9)) : 0.05;
-      drawAnalogMeter(ctx, w, h, gr, `RCOMP · ${m.detect}`, '#fef3c7', '#b48a46', '#dc2626');
+      if (w <= 0 || h <= 0) return;
+      ctx.clearRect(0,0,w,h);
+      const m=state.modules.comp, data=hostMeterData?.modules?.[visualInstance || 'comp'];
+      const top=15, bottom=h-12, yDb=db => bottom-Math.max(0,Math.min(1,(db+60)/60))*(bottom-top);
+      ctx.strokeStyle='rgba(148,170,193,.2)'; ctx.lineWidth=.8; ctx.beginPath();
+      for(const db of [-48,-36,-24,-12]) { const y=yDb(db); ctx.moveTo(2,y);ctx.lineTo(w-2,y); }
+      ctx.stroke();
+      const wave=data?.wave;
+      if(wave?.length) {
+        ctx.beginPath();
+        wave.forEach((v,i) => {
+          const x=2+(w-4)*i/(wave.length-1), y=yDb(20*Math.log10(Math.max(.001,Math.abs(v))));
+          if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        });
+        ctx.strokeStyle='#68c7df';ctx.lineWidth=1.15;ctx.stroke();
+      }
+      const ty=yDb(m.thresh);
+      ctx.strokeStyle='#f5bd70';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(2,ty);ctx.lineTo(w-2,ty);ctx.stroke();ctx.setLineDash([]);
+      // The attack guide is a time-scaled response illustration.
+      const ax=8, span=Math.max(8,Math.min(w-16,(w-16)*m.attack/100));
+      ctx.strokeStyle='#c3a5f5';ctx.lineWidth=1.4;ctx.beginPath();
+      for(let i=0;i<=24;i++){const x=ax+span*i/24,y=bottom-2-(bottom-top)*.24*(1-Math.exp(-3*i/24));if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();
+      ctx.font='600 8px ui-monospace, monospace';ctx.textBaseline='middle';ctx.textAlign='left';
+      ctx.fillStyle='#f5bd70';ctx.fillText('TH '+m.thresh.toFixed(0),3,7);
+      ctx.fillStyle='#c3a5f5';ctx.textAlign='right';ctx.fillText('ATK '+m.attack.toFixed(1)+'ms',w-3,7);
     }
 
     function drawVoiceVU(ctx, w, h, lvl) {
@@ -4733,6 +4971,26 @@
       ctx.strokeStyle = on ? '#fbbf24' : '#6e5732'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
+    function drawUnderwaterScope(ctx, w, h) {
+      if (w <= 0 || h <= 0) return;
+      const m = state.modules.underwater, on = !state.globalBypass && m.enabled;
+      const shape = x => Math.pow(Math.max(0, Math.sin(x * Math.PI)), m.curve === 'Log' ? .55 : 1);
+      const top = 14, height = h - 20;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255,180,60,.14)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i=1;i<4;i++) { ctx.moveTo(w*i/4,0); ctx.lineTo(w*i/4,h); } ctx.stroke();
+      ctx.beginPath();
+      for (let i=0;i<=52;i++) {
+        const x=i/52, y=top + (m.sweep === 0 ? 1 : shape(x)) * m.depth/100 * height;
+        if (!i) ctx.moveTo(0,y); else ctx.lineTo(x*w,y);
+      }
+      ctx.strokeStyle=on?'#ffb338':'#6e5732'; ctx.lineWidth=2; ctx.stroke();
+      if (on && m.sweep > 0) {
+        ctx.beginPath(); ctx.arc(sweepPhase*w,top+shape(sweepPhase)*m.depth/100*height,3,0,Math.PI*2);
+        ctx.fillStyle='#fef08a';ctx.fill();
+      }
+    }
+
     function drawAutoPanScope(ctx, w, h, now) {
       if (w <= 0 || h <= 0) return;
       ctx.clearRect(0, 0, w, h);
@@ -4743,46 +5001,199 @@
       ctx.beginPath(); ctx.moveTo(w * 0.5, 4); ctx.lineTo(w * 0.5, h - 4); ctx.stroke();
       ctx.beginPath();
       for (let x = 0; x <= w; x += 2) {
-        const phase = ((x / w) + ph / (2 * Math.PI) % 1 + 1) % 1;
+        const phase = (x / w) % 1;
         const shape = m.wave === 'TRI' ? 1 - 4 * Math.abs(phase - .5)
           : m.wave === 'SAW' ? 2 * phase - 1 : m.wave === 'SQUARE' ? (phase < .5 ? 1 : -1)
+          : m.wave === 'BLEND' ? Math.sin(phase * Math.PI * 2) * (m.smooth / 100) + (phase < .5 ? 1 : -1) * (1 - m.smooth / 100)
           : Math.sin(phase * Math.PI * 2);
         const y = h * 0.5 + shape * (h * 0.34) * (m.depth / 100);
         if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = on ? '#f472b6' : '#4b5563'; ctx.lineWidth = 1.6; ctx.stroke();
+      const cursor = ((ph / (Math.PI * 2)) % 1 + 1) % 1 * w;
+      ctx.strokeStyle = '#f5b9dc'; ctx.beginPath(); ctx.moveTo(cursor, 3); ctx.lineTo(cursor, h-3); ctx.stroke();
 
     }
 
+    const selectedEqBand = {};
+    function extraEqInspector(id) {
+      const box = document.createElement('div');
+      box.className = 'inst-section';
+      function draw() {
+        box.replaceChildren();
+        const current = selectedEqBand[id] || 1;
+        const select = document.createElement('select');
+        select.className = 'module-preset-select';
+        for (let i = 1; i <= 18; ++i) {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = 'Band ' + (i + 6) + (state.modules[id]['x'+i+'On'] ? ' • ON' : '');
+          select.appendChild(opt);
+        }
+        select.value = current;
+        select.addEventListener('change', () => { selectedEqBand[id] = Number(select.value); draw(); });
+        box.appendChild(select);
+        const k = 'x' + current;
+        box.appendChild(makeToggle(id, k+'On', 'BAND ON'));
+        box.appendChild(makeChoiceSelect(id, k+'Shape',
+          ['BELL','LOW_SHELF','HIGH_SHELF','NOTCH','BAND_PASS','HIGH_PASS','LOW_PASS'],
+          ['Bell','Low shelf','High shelf','Notch','Band pass','High pass','Low pass']));
+        const row = document.createElement('div'); row.className = 'knob-trio';
+        ['Freq','Gain','Q','Range','Threshold'].forEach(key => row.appendChild(makeKnob(id,k+key,true)));
+        box.appendChild(row);
+      }
+      draw();
+      return box;
+    }
+    function addEqBand(id, frequency, gain) {
+      const m = state.modules[id];
+      let i = 1;
+      while (i <= 18 && m['x'+i+'On']) ++i;
+      if (i > 18) return;
+      const k = 'x'+i;
+      for (const [key, value] of [['Freq',frequency],['Gain',gain],['On',true]]) {
+        beginGesture(id+'.'+k+key); m[k+key] = value; emitParam(id,k+key,value); endGesture(id+'.'+k+key);
+      }
+      selectedEqBand[id] = i;
+      renderRack();
+      if (standaloneModId === id) renderStandalone(id);
+    }
+    const eqBands = [
+      ['hp', '#82b9ff', 'H'], ['ls', '#61c6ed', 'L'], ['b1', '#67dbb8', '1'],
+      ['b2', '#bda0ff', '2'], ['hs', '#f2bb70', 'S'], ['lp', '#fa8e85', 'P']
+    ];
+    for (let i = 1; i <= 18; ++i) eqBands.push(['x'+i, '#75c7f5', String(i+6)]);
+
+    const eqX = (f, w) => Math.log(Math.max(20, f) / 20) / Math.log(1000) * w;
+    const eqY = (g, h) => h * .5 - Math.max(-18, Math.min(18, g)) * h / 42;
+    function bindEqCanvas(canvas, id) {
+      canvas.style.touchAction = 'none'; canvas.style.cursor = 'crosshair';
+      canvas.setAttribute('aria-label', 'Parametric EQ. Drag a band to change frequency and gain.');
+      let drag = null;
+      const xy = e => { const r = canvas.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top, r.width, r.height]; };
+      canvas.addEventListener('dblclick', e => {
+        const [x,y,w,h] = xy(e);
+        addEqBand(id, 20*Math.pow(1000, Math.max(0,Math.min(1,x/w))), Math.max(-18,Math.min(18,(h*.5-y)*42/h)));
+      });
+      canvas.addEventListener('pointerdown', e => {
+        const [x,y,w,h] = xy(e), m = state.modules[id];
+        let best = null, dist = 19;
+        for (const [k] of eqBands) {
+          if (k.startsWith('x') && !m[k+'On']) continue;
+          const d = Math.hypot(eqX(m[k+'Freq'], w)-x, eqY(['NOTCH','BAND_PASS','HIGH_PASS','LOW_PASS'].includes(m[k+'Shape']) ? 0 : (m[k+'Gain'] || 0),h)-y);
+          if (d < dist) { best = k; dist = d; }
+        }
+        if (!best) return;
+        e.preventDefault();
+        const keys = [best+'Freq', ...(['hp','lp'].includes(best) || ['NOTCH','BAND_PASS','HIGH_PASS','LOW_PASS'].includes(m[best+'Shape']) ? [] : [best+'Gain'])];
+        drag = {band:best, keys};
+        keys.forEach(k => beginGesture(id+'.'+k));
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const [x,y,w,h] = xy(e);
+        const vals = [20*Math.pow(1000, Math.max(0, Math.min(1,x/w))), Math.max(-18, Math.min(18,(h*.5-y)*42/h))];
+        drag.keys.forEach((k,i) => {
+          const d = MODULES[id].params[k];
+          const v = Math.max(d.min, Math.min(d.max, vals[i]));
+          state.modules[id][k] = v; emitParam(id,k,v);
+          (knobUpdaters[id+'.'+k] || []).forEach(fn => fn());
+        });
+      });
+      const end = () => { if (drag) { drag.keys.forEach(k => endGesture(id+'.'+k)); drag = null; } };
+      canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+      canvas.addEventListener('lostpointercapture', end);
+    }
+    // Match the rack's biquad response at the host sample rate. The curve
+    // represents the static setting; dynamic gain is controlled by the audio.
+    function eqBiquad(shape, freq, gain, q, sr) {
+      const w=2*Math.PI*Math.max(10,Math.min(sr*.49,freq))/sr;
+      const c=Math.cos(w), a=Math.sin(w)/(2*Math.max(.05,q)), A=Math.pow(10,gain/40);
+      let b0,b1,b2,a0,a1,a2;
+      if (shape==='LOW_SHELF' || shape==='HIGH_SHELF') {
+        const t=2*Math.sqrt(A)*a;
+        if (shape==='LOW_SHELF') {
+          b0=A*((A+1)-(A-1)*c+t); b1=2*A*((A-1)-(A+1)*c); b2=A*((A+1)-(A-1)*c-t);
+          a0=(A+1)+(A-1)*c+t; a1=-2*((A-1)+(A+1)*c); a2=(A+1)+(A-1)*c-t;
+        } else {
+          b0=A*((A+1)+(A-1)*c+t); b1=-2*A*((A-1)+(A+1)*c); b2=A*((A+1)+(A-1)*c-t);
+          a0=(A+1)-(A-1)*c+t; a1=2*((A-1)-(A+1)*c); a2=(A+1)-(A-1)*c-t;
+        }
+      } else if (shape==='HIGH_PASS' || shape==='LOW_PASS') {
+        b0=(shape==='HIGH_PASS' ? 1+c : 1-c)*.5;
+        b1=shape==='HIGH_PASS' ? -(1+c) : 1-c; b2=b0;
+        a0=1+a; a1=-2*c; a2=1-a;
+      } else if (shape==='NOTCH' || shape==='BAND_PASS') {
+        b0=shape==='NOTCH' ? 1 : a; b1=shape==='NOTCH' ? -2*c : 0; b2=shape==='NOTCH' ? 1 : -a;
+        a0=1+a; a1=-2*c; a2=1-a;
+      } else {
+        b0=1+a*A; b1=-2*c; b2=1-a*A; a0=1+a/A; a1=-2*c; a2=1-a/A;
+      }
+      return [b0/a0,b1/a0,b2/a0,a1/a0,a2/a0];
+    }
+    function eqResponseDb(coeffs, c1, s1, c2, s2) {
+      const [b0,b1,b2,a1,a2]=coeffs;
+      const nr=b0+b1*c1+b2*c2, ni=b1*s1+b2*s2;
+      const dr=1+a1*c1+a2*c2, di=a1*s1+a2*s2;
+      return 10*Math.log10(Math.max(1e-18,nr*nr+ni*ni)/Math.max(1e-18,dr*dr+di*di));
+    }
+    function eqFilters(m, sr) {
+      const filters=[];
+      const add=(shape,f,g,q) => filters.push(eqBiquad(shape,f,g,q,sr));
+      const cascade=(shape,f,slope) => {
+        const n=Math.max(1,Math.min(4,Math.round(slope/12)));
+        for(let k=0;k<n;k++) add(shape,f,0,1/(2*Math.sin(Math.PI*(2*k+1)/(4*n))));
+      };
+      if(m.hpOn) cascade('HIGH_PASS',m.hpFreq,m.hpSlope);
+      if(m.lsOn) add('LOW_SHELF',m.lsFreq,m.lsGain,m.lsQ);
+      if(m.b1On) add('BELL',m.b1Freq,m.b1Gain,m.b1Q);
+      if(m.b2On) add('BELL',m.b2Freq,m.b2Gain,m.b2Q);
+      if(m.hsOn) add('HIGH_SHELF',m.hsFreq,m.hsGain,m.hsQ);
+      if(m.lpOn) cascade('LOW_PASS',m.lpFreq,m.lpSlope);
+      for(let i=1;i<=18;i++) {
+        const k='x'+i;
+        if(m[k+'On']) add(m[k+'Shape'] || 'BELL',m[k+'Freq'],m[k+'Gain'],m[k+'Q']);
+      }
+      return filters;
+    }
     function drawEqCurve(ctx, w, h) {
       if (w <= 0 || h <= 0) return;
       ctx.clearRect(0, 0, w, h);
-      drawLiveSpectrum(ctx, w, h, 'eq');
       const m = state.modules.eq, on = !state.globalBypass && m.enabled;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(0, h * 0.5); ctx.lineTo(w, h * 0.5); ctx.stroke();
-      const minL = Math.log10(20), maxL = Math.log10(20000);
-      const bell = (f, fc, g, q) => g * Math.exp(-Math.pow((Math.log2(f / fc)) * q * 1.4, 2));
+      ctx.strokeStyle = 'rgba(148, 170, 193, .20)'; ctx.lineWidth = .8;
       ctx.beginPath();
-      for (let x = 0; x <= w; x += 2) {
-        const f = Math.pow(10, minL + (x / w) * (maxL - minL));
-        let db = m.outGain * 0.4;
-        if (m.hpOn && f < m.hpFreq) db -= Math.min(20, Math.log2(m.hpFreq / f) * (m.hpSlope * 0.35));
-        if (m.lpOn && f > m.lpFreq) db -= Math.min(20, Math.log2(f / m.lpFreq) * (m.lpSlope * 0.35));
-        if (m.lsOn) db += m.lsGain / (1 + Math.pow(f / m.lsFreq, 2));
-        if (m.hsOn) db += m.hsGain / (1 + Math.pow(m.hsFreq / f, 2));
-        if (m.b1On) db += bell(f, m.b1Freq, m.b1Gain, m.b1Q);
-        if (m.b2On) db += bell(f, m.b2Freq, m.b2Gain, m.b2Q);
-        const y = h * 0.5 - Math.max(-18, Math.min(18, db)) * (h / 42);
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      for (const f of [20,50,100,200,500,1000,2000,5000,10000,20000]) {
+        const x = eqX(f,w); ctx.moveTo(x,0); ctx.lineTo(x,h);
       }
-      ctx.strokeStyle = on ? '#38bdf8' : '#4b5563'; ctx.lineWidth = 1.8; ctx.stroke();
+      for (const g of [-12,-6,0,6,12]) { const y=eqY(g,h); ctx.moveTo(0,y); ctx.lineTo(w,y); }
+      ctx.stroke(); drawLiveSpectrum(ctx,w,h,'eq');
+      const sr=hostMeterData?.sampleRate || 48000, filters=eqFilters(m,sr);
+      ctx.beginPath();
+      for (let x=0; x<=w; x+=1.5) {
+        const f=20*Math.pow(1000,x/w), angle=2*Math.PI*Math.min(f,sr*.499)/sr;
+        const c1=Math.cos(angle), s1=Math.sin(angle), c2=Math.cos(2*angle), s2=Math.sin(2*angle);
+        let db=m.outGain || 0;
+        for(const coeffs of filters) db+=eqResponseDb(coeffs,c1,s1,c2,s2);
+        if(!x) ctx.moveTo(x,eqY(db,h)); else ctx.lineTo(x,eqY(db,h));
+      }
+      ctx.strokeStyle=on?'#70d0f6':'#65717d'; ctx.lineWidth=1.8; ctx.stroke();
+      for(const [k,color,label] of eqBands) {
+        if (k.startsWith('x') && !m[k+'On']) continue;
+        const x=Math.max(7,Math.min(w-7,eqX(m[k+'Freq'],w))), y=eqY(['NOTCH','BAND_PASS','HIGH_PASS','LOW_PASS'].includes(m[k+'Shape']) ? 0 : (m[k+'Gain'] || 0),h);
+        ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2);
+        ctx.fillStyle=m[k+'On'] && on ? color : '#39434e'; ctx.fill();
+        ctx.strokeStyle=color; ctx.lineWidth=1.2; ctx.stroke();
+        ctx.fillStyle='#101820'; ctx.font='bold 9px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(label,x,y+.5);
+      }
     }
 
     function drawGateScope(ctx, w, h, now) {
       if (w <= 0 || h <= 0) return;
       ctx.clearRect(0, 0, w, h);
-      const m = state.modules.gate, on = !state.globalBypass && m.enabled;
+      const displayId = visualInstance && state.modules[visualInstance] && moduleType(visualInstance) === 'gate' ? visualInstance : 'gate';
+      const m = state.modules[displayId], on = !state.globalBypass && m.enabled;
       const left = 3, right = w - 3, top = 15, bottom = h - 12;
       const yDb = db => bottom - Math.max(0, Math.min(1, (db + 80) / 80)) * (bottom - top);
       const yPeak = v => yDb(20 * Math.log10(Math.max(1e-5, v)));
@@ -4795,7 +5206,9 @@
         ctx.moveTo(left, y); ctx.lineTo(right, y);
       }
       ctx.stroke();
-      const history = hostMeterData?.gateHistory;
+      const history = visualInstance && visualInstance !== 'gate'
+        ? { output: hostMeterData?.modules?.[visualInstance]?.wave?.map(Math.abs) }
+        : hostMeterData?.gateHistory;
       const drawPeaks = (values, color, fillColor) => {
         if (!values || values.length < 2) return;
         ctx.beginPath();
@@ -4813,8 +5226,9 @@
       ctx.strokeStyle = '#e5b56b'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(left, thY); ctx.lineTo(right, thY); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = '600 9px ui-monospace, monospace'; ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left'; ctx.fillStyle = '#b6a8e5'; ctx.fillText('IN', left + 2, 7);
-      ctx.fillStyle = '#55d8c6'; ctx.fillText('OUT', left + 23, 7);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#b6a8e5';
+      if (history?.input) ctx.fillText('IN', left + 2, 7);
+      ctx.fillStyle = '#55d8c6'; ctx.fillText('OUT', left + (history?.input ? 23 : 2), 7);
       ctx.textAlign = 'right'; ctx.fillStyle = '#e5b56b'; ctx.fillText('TH ' + Math.round(m.thresh), right - 2, 7);
       ctx.fillStyle = '#9eabb9'; ctx.textAlign = 'left'; ctx.fillText('−4s', left + 2, h - 5);
       ctx.textAlign = 'right'; ctx.fillText('NOW', right - 2, h - 5);
@@ -4858,7 +5272,7 @@
         ctx.beginPath(); ctx.moveTo(2, yDb(db)); ctx.lineTo(w - 2, yDb(db)); ctx.stroke();
       }
       ctx.beginPath();
-      riderLevelHistory.forEach((v, i) => {
+      (riderHistories[visualInstance || 'rider']?.values || new Array(64).fill(0)).forEach((v, i) => {
         const x = 2 + i * (w - 4) / 63, y = yDb(20 * Math.log10(Math.max(1e-5, v)));
         if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
@@ -5031,6 +5445,7 @@
     });
 
     function renderInstrument(body, id) {
+      const type = moduleType(id);
       const titles = {
         rider: ['RIDER', 'Automatic level control'], multiband: ['MULTIBAND', 'Four-band dynamics'],
         resonance: ['RESONANCE', 'Spectral reduction'], voice: ['VOICE', 'Vocal processing'],
@@ -5044,16 +5459,18 @@
         pump: ['PUMP', 'Rhythmic envelope'], lofiDrift: ['LOFI DRIFT', 'Texture and drift'],
         autoPan: ['AUTO PAN', 'Stereo modulation'], input: ['INPUT', 'Gain and polarity']
       };
+      titles.claMix = ['MIX BUS','Tone and bus dynamics']; titles.godParticle = ['MASTER CHAIN','Mastering dynamics']; titles.drumButter = ['DRUM BUTTER','Drum processing']; titles.wlm = ['LOUDNESS METER','Loudness analysis']; titles.wavesTune = ['PITCH CORRECTION','Real-time pitch correction'];
+      titles.rs56 = ['RS 56', 'Three-band passive equalizer']; titles.meq5 = ['MEQ 5', 'Midrange equalizer'];
       titles.delay = ['DELAY', 'Tempo-synced echoes']; titles.reverb = ['REVERB', 'Room ambience'];
-      if (!titles[id]) return false;
+      if (!titles[type]) return false;
       body.className = 'waves-body instrument i-' + id;
       const el = (tag, cls, parent) => {
         const n = document.createElement(tag); n.className = cls;
         if (parent) parent.appendChild(n); return n;
       };
       const header = el('div', 'instrument-id', body);
-      el('strong', '', header).textContent = titles[id][0];
-      el('span', '', header).textContent = titles[id][1];
+      el('strong', '', header).textContent = titles[type][0];
+      el('span', '', header).textContent = titles[type][1];
       const section = (parent, label) => {
         const p = el('div', 'inst-section', parent);
         if (label) el('div', 'inst-caption', p).textContent = label;
@@ -5065,10 +5482,11 @@
         return row;
       };
       const screen = (parent, cls = '') => {
-        const box = el('div', 'inst-screen ' + cls + (id === 'gate' ? ' gate-display' : id === 'eq' ? ' eq-display' : ''), parent);
+        const box = el('div', 'inst-screen ' + cls + (type === 'gate' ? ' gate-display' : type === 'eq' ? ' eq-display' : ''), parent);
         standaloneCanvas = el('canvas', '', box);
         standaloneCanvas.setAttribute('aria-label', 'Parameter display');
-        if (id === 'tone') {
+        if (type === 'eq') bindEqCanvas(standaloneCanvas, id);
+        if (type === 'tone') {
           box.classList.add('filter-editor');
           const canvas = standaloneCanvas;
           let dragKey = null;
@@ -5101,19 +5519,19 @@
         tone: { groups: [['Filters',['lowCut','highCut']], ['Tone',['tilt']]], choices: [['slope',[12,24,36]]] },
         movement: { groups: [['Modulation',['rate','detune','spread']], ['Blend',['mix']]], choices: [['voices',[2,4,6]]] },
         space: { groups: [['Reverb',['decay','preDelay']], ['Delay / blend',['feedback','mix']]], choices: [['reverbType',['HALL','PLATE','ROOM','SHIMMER','SPRING']], ['delaySync',['1/8','1/8D','1/4','1/4D','1/2']]] },
-        width: { groups: [['Stereo image',['width','monoMaker','msBal','pan']]] },
+        width: { groups: [['Stereo image',['width','rotation','asymmetry','gain']], ['Legacy',['monoMaker','msBal','pan']]], toggles: ['msInput','imager'] },
         underwater: { groups: [['Filter',['depth','res','drive']]], choices: [['sweep',[0,1,2,4,8]], ['curve',['Log','Lin']]] },
         output: { groups: [['Limiter',['threshold','release']], ['Master level',['trim','masterMix']]], choices: [['ceiling',[-0.1,-0.3,-1,0]], ['lufsMode',['M','S']]], toggles: ['softClip','monoCheck'] },
         pump: { groups: [['Envelope',['depth','shape','mix','smooth','phase']], ['Filter',['cutoffLow','cutoffHigh','resonance','filterAmount']]], choices: [['rate',['1/4','1/2','1B']]], toggles:['filterEnabled'] },
         lofiDrift: { groups: [['Texture',['wobble','noise','bitCrush','lowPass']]] },
         autoPan: { groups: [['Motion',['depth','phase','smooth']]], choices: [['rate',['1/8','1/4','1/2','1B']], ['wave',['BLEND','SINE','TRI','SAW','SQUARE']]] },
-        delay: { groups: [['Echo',['feedback','mix']]], choices: [['sync',['1/8','1/8D','1/4','1/4D','1/2']]] },
+        delay: { groups: [['Echo',['feedback','boost','mix','output','ms','rightMs','bpm']], ['Modulation',['modDepth','modRate']], ['Filters',['highPass','lowPass']]], choices: [['sync',['1/8','1/8D','1/4','1/4D','1/2']], ['rightSync',['1/8','1/8D','1/4','1/4D','1/2']], ['timing',['HOST','BPM','MS']], ['routing',['STEREO','PING','DUAL']], ['analog',['OFF','1','2','3','4']]], toggles: ['reverseL','reverseR','loFi','filterLink'] },
         reverb: { groups: [['Space',['decay','preDelay','damping','mix']]], choices: [['type',['HALL','PLATE','ROOM','SHIMMER','SPRING']]] },
         input: { groups: [['Input gain',['gain','pan']]], toggles: ['polarity','mono'] }
       };
-      if (other[id]) {
-        if (['tone','width','pump','lofiDrift','autoPan','input'].includes(id)) screen(body, id === 'input' ? 'meter' : '');
-        const config = other[id];
+      if (other[type]) {
+        if (['tone','width','pump','lofiDrift','autoPan','input'].includes(type)) screen(body, type === 'input' ? 'meter' : '');
+        const config = other[type];
         config.groups.forEach(([label, keys]) => knobs(section(body, label), keys));
         if (config.choices) {
           const p = section(body, 'Mode');
@@ -5123,7 +5541,61 @@
           const p = section(body, 'Options');
           config.toggles.forEach(key => p.appendChild(makeToggle(id, key, key.replace(/([A-Z])/g, ' $1').toUpperCase())));
         }
-      } else if (id === 'rider') {
+        } else if (['claMix','godParticle','drumButter','wlm','wavesTune'].includes(type)) {
+        if (type === 'claMix') {
+          const panel=section(body,'VU meters'), row=el('div','inst-controls',panel);
+          [['L','left'],['R','right']].forEach(([label,key]) => {
+            const cell=el('div','inst-band',row);
+            el('div','inst-band-title',cell).textContent=label;
+            const value=el('strong','wlm-value',cell);
+            value.dataset.wlmId=id; value.dataset.wlmKey=key; value.textContent='—';
+          });
+        }
+        if (type === 'wlm') {
+          const panel = section(body, 'Live loudness');
+          const status=el('div','wlm-value',panel); status.dataset.wlmStatus=id; status.textContent='Waiting for audio';
+          const row = el('div', 'inst-controls', panel);
+          [['M','momentary'],['S','shortTerm'],['I','integrated'],['LRA','range'],['TP','truePeak']].forEach(([label,key]) => {
+            const cell = el('div', 'inst-band', row);
+            el('div', 'inst-band-title', cell).textContent = label;
+            const value = el('strong', 'wlm-value', cell);
+            value.dataset.wlmId = id; value.dataset.wlmKey = key; value.textContent = '—';
+          });
+        }
+        const groups = {"claMix":[["Input / output",["input","output","link"]],["Tone",["bassOn","bass","trebleOn","treble"]],["Dynamics",["glueOn","glue","glueType"]],["Drive",["driveOn","drive"]],["Meter",["meter","calL","calR"]]],"godParticle":[["Level",["input","output"]],["Equalizer",["eqOn","low","mid","high"]],["Character",["characterOn","character"]],["Limiter",["limitOn","limitGain"]]],"drumButter":[["Master",["magnitude"]],["Body",["boom","boomThresh","boomPitch","boomDecay"]],["Transient",["shack","shackThresh","shackDecay"]],["Texture",["shift","space","spaceWidth","preDelay"]],["Dynamics",["comp","compMode","sat","satMode","satFlavor","more","moreMode"]]],"wlm":[["Measurement",["running","reset","target","peak","method"]],["Bandwidth",["highPass","hpFreq","lowPass","lpFreq"]]],"wavesTune":[["Pitch",["correctionOn","root","scale","reference","amount"]],["Timing",["speed","transition","toleranceTime","toleranceCents"]],["Vibrato",["vibratoOn","vibratoDepth"]]]};
+        groups[type].forEach(([label, keys]) => {
+          const p = section(body,label);
+          keys.forEach(k => {
+            const fs = {"claMix":{"enabled":"bool","input":"float","bass":"float","bassOn":"bool","treble":"float","trebleOn":"bool","glue":"float","glueType":["A","B"],"glueOn":"bool","drive":"float","driveOn":"bool","output":"float","meter":["INPUT","OUTPUT","GR"],"calL":"float","calR":"float","link":"bool"},"godParticle":{"enabled":"bool","input":"float","output":"float","low":"float","mid":"float","high":"float","eqOn":"bool","character":"float","characterOn":"bool","limitGain":"float","limitOn":"bool"},"drumButter":{"enabled":"bool","magnitude":"float","boom":"float","shack":"float","shift":"float","space":"float","comp":"float","sat":"float","more":"float","boomThresh":"float","boomPitch":"float","boomDecay":"float","shackThresh":"float","shackDecay":"float","spaceWidth":"float","preDelay":"float","compMode":["1","2","3","4","5","6"],"satMode":["1","2","3","4","5","6"],"satFlavor":"float","moreMode":["1","2","3"]},"wlm":{"enabled":"bool","running":"bool","reset":"bool","target":"float","peak":"float","method":["ITU-R BS.1770"],"highPass":"bool","hpFreq":"float","lowPass":"bool","lpFreq":"float"},"wavesTune":{"enabled":"bool","correctionOn":"bool","speed":"float","transition":"float","amount":"float","reference":"float","toleranceTime":"float","toleranceCents":"float","vibratoOn":"bool","vibratoDepth":"float","root":["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],"scale":["CHROMATIC","MAJOR","MINOR","DORIAN","MIXOLYDIAN","PENTATONIC"]}}[type][k];
+            if (fs === 'bool') p.appendChild(makeToggle(id,k,k.toUpperCase()));
+            else if (Array.isArray(fs)) p.appendChild(makeChoiceSelect(id,k,fs,fs));
+            else knobs(p,[k],true);
+          });
+        });
+      } else if (type === 'rs56' || type === 'meq5') {
+        const choices = {"rs56":{"mode":["STEREO","DUO","MS"],"monitor":["LEFT_MID","MONO","STEREO","RIGHT_SIDE"],"ABassFreq":["32","64","128","256"],"ABassShape":["LOW_END","BLUNT","MED_BLUNT","MED_SHARP","SHARP","HIGH_END"],"ATrebleFreq":["512","1024","2048","4096"],"ATrebleShape":["LOW_END","BLUNT","MED_BLUNT","MED_SHARP","SHARP","HIGH_END"],"ATopFreq":["5800","8192","11600","16400"],"ATopShape":["LOW_END","BLUNT","MED_BLUNT","MED_SHARP","SHARP","HIGH_END"],"BBassFreq":["32","64","128","256"],"BBassShape":["LOW_END","BLUNT","MED_BLUNT","MED_SHARP","SHARP","HIGH_END"],"BTrebleFreq":["512","1024","2048","4096"],"BTrebleShape":["LOW_END","BLUNT","MED_BLUNT","MED_SHARP","SHARP","HIGH_END"],"BTopFreq":["5800","8192","11600","16400"],"BTopShape":["LOW_END","BLUNT","MED_BLUNT","MED_SHARP","SHARP","HIGH_END"]},"meq5":{"lowFreq":["200","300","500","700","1000"],"dipFreq":["200","300","500","700","1000","1500","2000","3000","4000","5000","7000"],"highFreq":["1500","2000","3000","4000","5000"]}};
+        const fields = type === 'rs56' ? ['A','B'].flatMap(ch => ['Bass','Treble','Top'].map(b => ch+b)) : ['low','dip','high'];
+        if (type === 'rs56') {
+          const p = section(body, 'Stereo routing');
+          ['mode','monitor'].forEach(k => p.appendChild(makeChoiceSelect(id,k,choices.rs56[k],choices.rs56[k].map(x=>x.replaceAll('_',' ')))));
+          p.appendChild(makeToggle(id,'phase','INVERT'));
+          knobs(p,['outA','outB']);
+        } else {
+          const p = section(body,'Output'); p.appendChild(makeToggle(id,'eqOn','EQ IN')); knobs(p,['gain']);
+        }
+        fields.forEach(k => {
+          const p = section(body,k.toUpperCase());
+          if (type === 'rs56') {
+            p.appendChild(makeToggle(id,k+'On','IN'));
+            ['Freq','Shape'].forEach(s => p.appendChild(makeChoiceSelect(id,k+s,choices.rs56[k+s],choices.rs56[k+s].map(x=>x.replaceAll('_',' ')))));
+            knobs(p,[k+'Gain']);
+          } else {
+            const key=k+'Freq';
+            p.appendChild(makeChoiceSelect(id,key,choices.meq5[key],choices.meq5[key]));
+            knobs(p,[k === 'dip' ? 'dip' : k+'Boost']);
+          }
+        });
+      } else if (type === 'rider') {
         const split = el('div', 'inst-split', body);
         screen(split);
         const f = section(split, 'Target level');
@@ -5131,7 +5603,7 @@
         const p = section(body, 'Ride settings');
         knobs(p, ['range', 'speed', 'floor']);
         p.appendChild(makeSeg(id, 'useSc', [false,true], ['Internal','DAW sidechain'], 2));
-      } else if (id === 'multiband') {
+      } else if (type === 'multiband') {
         screen(body);
         const bands = el('div', 'inst-bands', body);
         [['LOW','#54b5f1'], ['LOW MID','#56d1cf'], ['HIGH MID','#89d29d'], ['HIGH','#e5bb6d']].forEach(([label, color], i) => {
@@ -5143,7 +5615,7 @@
         const controls = el('div', 'inst-master', body);
         knobs(section(controls, 'Crossovers'), ['x1', 'x2', 'x3'], true);
         knobs(section(controls, 'Timing / blend'), ['attack', 'release', 'mix'], true);
-      } else if (id === 'voice') {
+      } else if (type === 'voice') {
         screen(body, 'meter');
         const split = el('div', 'inst-voice-main', body);
         const hero = section(split, 'Vocal intensity');
@@ -5151,25 +5623,83 @@
         hero.appendChild(makeKnob(id, 'amount'));
         knobs(section(split, 'Tone'), ['tone']);
         knobs(section(split, 'Vocal effects'), ['doubler', 'space']);
-      } else if (id === 'resonance' || id === 'spacer') {
+      } else if (type === 'resonance' || type === 'spacer') {
         screen(body);
         const split = el('div', 'inst-voice-main', body);
-        const hero = section(split, id === 'resonance' ? 'Reduction depth' : 'Carve amount');
+        const hero = section(split, type === 'resonance' ? 'Reduction depth' : 'Carve amount');
         hero.classList.add('inst-hero');
-        hero.appendChild(makeKnob(id, id === 'resonance' ? 'depth' : 'amount'));
-        const right = section(split, id === 'resonance' ? 'Frequency range' : 'Response');
-        knobs(right, id === 'resonance' ? ['low', 'high'] : ['range', 'attack']);
-        knobs(section(right, 'Timing / blend'), id === 'resonance' ? ['speed', 'mix'] : ['release'], true);
-      } else if (id === 'glueComp' || id === 'tapeDrive') {
-        screen(body, id === 'glueComp' ? 'meter' : '');
-        const p = section(body, id === 'glueComp' ? 'Bus controls' : 'Tape controls');
-        knobs(p, id === 'glueComp' ? ['thresh', 'attack', 'release', 'makeup'] : ['drive', 'tone', 'trim']);
-        const q = section(body, id === 'glueComp' ? 'Ratio' : 'Tape speed');
-        q.appendChild(id === 'glueComp'
+        hero.appendChild(makeKnob(id, type === 'resonance' ? 'depth' : 'amount'));
+        const right = section(split, type === 'resonance' ? 'Frequency range' : 'Response');
+        knobs(right, type === 'resonance' ? ['low', 'high'] : ['range', 'attack']);
+        knobs(section(right, 'Timing / blend'), type === 'resonance' ? ['speed', 'mix'] : ['release'], true);
+      } else if (type === 'reverb' && state.modules[id].vintage) {
+        const mode = section(body, 'Algorithm');
+        mode.appendChild(makeChoiceSelect(id,'vMode',vintageModes,vintageLabels));
+        mode.appendChild(makeSeg(id,'color',['70S','80S','NOW'],['1970s','1980s','Now'],3));
+        knobs(section(body,'Time and shape'),['vDecay','preDelay','size','attack','mix'],true);
+        knobs(section(body,'Diffusion'),['early','late'],true);
+        knobs(section(body,'Modulation'),['modRate','modDepth'],true);
+        knobs(section(body,'Decay EQ'),['bassMult','bassFreq','highMult','highFreq'],true);
+        knobs(section(body,'Output EQ'),['lowCut','highCut'],true);
+      } else if (type === 'delay') {
+        const m = state.modules[id];
+        const t = section(body, 'Time and routing');
+        t.appendChild(makeSeg(id,'timing',['HOST','BPM','MS'],null,3, () => renderStandalone(id)));
+        t.appendChild(makeSeg(id,'routing',['STEREO','PING','DUAL'],['Stereo','Ping pong','Dual'],3, () => renderStandalone(id)));
+        if (m.timing === 'MS') knobs(t, m.routing === 'DUAL' ? ['ms','rightMs'] : ['ms'], true);
+        else {
+          t.appendChild(makeSeg(id,'sync',['1/8','1/8D','1/4','1/4D','1/2'],null,3));
+          if (m.routing === 'DUAL') t.appendChild(makeSeg(id,'rightSync',['1/8','1/8D','1/4','1/4D','1/2'],null,3));
+          if (m.timing === 'BPM') knobs(t, ['bpm'], true);
+        }
+        const mix = section(body, 'Feedback and output');
+        knobs(mix, ['feedback','boost','mix','output'], true);
+        const mod = section(body, 'Modulation');
+        knobs(mod, ['modDepth','modRate'], true);
+        const filters = section(body, 'Filters');
+        knobs(filters, ['highPass','lowPass'], true);
+        ['filterLink'].forEach(k => filters.appendChild(makeToggle(id,k,'Link')));
+        const color = section(body, 'Character and phase');
+        color.appendChild(makeSeg(id,'analog',['OFF','1','2','3','4'],null,5));
+        ['loFi','reverseL','reverseR'].forEach(k => color.appendChild(makeToggle(id,k,k)));
+      } else if (type === 'width' && state.modules[id].imager) {
+        screen(body);
+        const p = section(body, 'Stereo image');
+        knobs(p, ['width', 'rotation', 'asymmetry', 'gain']);
+        const q = section(body, 'Input format');
+        q.appendChild(makeSeg(id, 'msInput', [false,true], ['L/R','M/S'], 2));
+      } else if (type === 'glueComp' && state.modules[id].voxMode) {
+        screen(body, 'meter');
+        const faders = section(body, 'Vocal dynamics');
+        faders.classList.add('inst-controls');
+        ['voxGate','thresh','voxGain'].forEach(k => faders.appendChild(makeVFader(id,k)));
+        const legacy = section(body, 'Processing mode');
+        const mode = document.createElement('button');
+        mode.textContent = 'Switch to bus compressor';
+        mode.addEventListener('click', () => {
+          const pid = id+'.voxMode'; beginGesture(pid); state.modules[id].voxMode=false;
+          emitParam(id,'voxMode',false); endGesture(pid); renderRack(); renderStandalone(id);
+        });
+        legacy.appendChild(mode);
+      } else if (type === 'glueComp' || type === 'tapeDrive') {
+        screen(body, type === 'glueComp' ? 'meter' : '');
+        const p = section(body, type === 'glueComp' ? 'Bus controls' : 'Tape controls');
+        knobs(p, type === 'glueComp' ? ['thresh', 'attack', 'release', 'makeup'] : ['drive', 'tone', 'trim']);
+        if (type === 'glueComp') {
+          const mode = document.createElement('button'); mode.textContent = 'Switch to vocal dynamics';
+          mode.addEventListener('click', () => {
+            const pid=id+'.voxMode'; beginGesture(pid); state.modules[id].voxMode=true;
+            emitParam(id,'voxMode',true); endGesture(pid); renderRack(); renderStandalone(id);
+          });
+          body.appendChild(mode);
+        }
+        const q = section(body, type === 'glueComp' ? 'Ratio' : 'Tape speed');
+        q.appendChild(type === 'glueComp'
           ? makeSeg(id, 'ratio', ['2:1','4:1','10:1'], null, 3)
           : makeSeg(id, 'speed', ['7.5','15','30'], ['7.5 IPS','15 IPS','30 IPS'], 3));
-      } else if (id === 'eq') {
+      } else if (type === 'eq') {
         screen(body);
+        body.appendChild(extraEqInspector(id));
         const bands = el('div', 'inst-bands', body);
         [['LOW SHELF','ls'], ['BELL 1','b1'], ['BELL 2','b2'], ['HIGH SHELF','hs']].forEach(([label, k], i) => {
           const p = el('div', 'inst-band', bands); p.style.setProperty('--band', ['#78b5ff','#6ed7d0','#b7a0f5','#eab76b'][i]);
@@ -5184,16 +5714,25 @@
       } else {
         screen(body);
         const groups = {
-          comp: [['Dynamics', ['thresh','ratio','attack','release']], ['Output / sidechain', ['knee','scHpf','makeup','mix']]],
-          gate: [['Gate', ['thresh','range','attack','hold']], ['Release / sidechain', ['release','scHpf']]],
+          comp: [['Dynamics', [...(state.modules[id].model === 'CLEAN' ? ['thresh','ratio','knee'] : ['input']), 'attack','release']], ['Output / sidechain', ['scHpf','makeup','mix']]],
+          gate: state.modules[id].mode === 'NOISE' ? [['Noise reduction', ['reduction']]] : [['Gate', ['thresh','range','attack','hold']], ['Release / sidechain', ['release','scHpf']]],
           transient: [['Envelope', ['attack','sustain']]],
           deEsser: [['Detection', ['freq','thresh','ratio']], ['Timing / blend', ['attack','release','mix']]]
         };
-        groups[id].forEach(([label, keys]) => knobs(section(body, label), keys));
-        if (id === 'gate' || id === 'deEsser') {
+        if (type === 'gate') {
+          const mode = section(body, 'Processing');
+          mode.appendChild(makeChoiceSelect(id, 'mode', ['NOISE','GATE'], ['Noise reduction','Gate']));
+          mode.querySelector('select').addEventListener('change', () => { renderRack(); renderStandalone(id); });
+        }
+        groups[type].forEach(([label, keys]) => knobs(section(body, label), keys));
+        if (type === 'gate' || type === 'deEsser') {
           section(body, 'Detector').appendChild(makeSeg(id, 'useSc', [false,true], ['Internal','DAW sidechain'], 2));
         }
-        if (id === 'comp') {
+        if (type === 'comp') {
+          const circuit = section(body, 'Circuit / ratio');
+          circuit.appendChild(makeSeg(id, 'model', ['BLACK','BLUE','CLEAN'], ['Black','Blue','Clean'], 3, () => renderStandalone(id)));
+          if (state.modules[id].model !== 'CLEAN') circuit.appendChild(makeSeg(id, 'ratioMode', ['4','8','12','20','ALL'], ['4','8','12','20','All'], 5));
+          circuit.appendChild(makeToggle(id, 'autoMakeup', 'AUTO MAKEUP'));
           const detect = section(body, 'Detection');
           detect.appendChild(makeSeg(id, 'detect', ['PEAK','RMS'], null, 2));
           detect.appendChild(makeSeg(id, 'useSc', [false,true], ['Internal','DAW sidechain'], 2));
@@ -5274,61 +5813,53 @@
         dspNodes.uwLpf.Q.setTargetAtTime(uwOn ? 0.7 + (uw.res / 100) * 10 : 0.7, audioCtx.currentTime, 0.02);
       }
 
-      if (toneCanvas) { const r = toneCanvas.getBoundingClientRect(); drawToneCurve(toneCanvas.getContext('2d'), r.width, r.height); }
-      if (widthCanvas) { const r = widthCanvas.getBoundingClientRect(); drawWidthScope(widthCanvas.getContext('2d'), r.width, r.height, now); }
-      if (tapeVuCanvas) { const r = tapeVuCanvas.getBoundingClientRect(); drawTapeVU(tapeVuCanvas.getContext('2d'), r.width, r.height, (nL + nR) * 0.5); }
-      if (glueVuCanvas) { const r = glueVuCanvas.getBoundingClientRect(); drawGlueVU(glueVuCanvas.getContext('2d'), r.width, r.height, (nL + nR) * 0.5); }
-      if (pumpCanvas) { const r = pumpCanvas.getBoundingClientRect(); drawPumpCurve(pumpCanvas.getContext('2d'), r.width, r.height, now); }
-      if (lofiCanvas) { const r = lofiCanvas.getBoundingClientRect(); drawLofiVinyl(lofiCanvas.getContext('2d'), r.width, r.height, now); }
-      if (autopanCanvas) { const r = autopanCanvas.getBoundingClientRect(); drawAutoPanScope(autopanCanvas.getContext('2d'), r.width, r.height, now); }
-      if (inputVuCanvas) { const r = inputVuCanvas.getBoundingClientRect(); drawInputVU(inputVuCanvas.getContext('2d'), r.width, r.height, (nL + nR) * 0.5); }
-      if (eqCanvas) { const r = eqCanvas.getBoundingClientRect(); drawEqCurve(eqCanvas.getContext('2d'), r.width, r.height); }
-      if (compVuCanvas) { const r = compVuCanvas.getBoundingClientRect(); drawCompVU(compVuCanvas.getContext('2d'), r.width, r.height, (nL + nR) * 0.5); }
-      if (gateCanvas) { const r = gateCanvas.getBoundingClientRect(); drawGateScope(gateCanvas.getContext('2d'), r.width, r.height, now); }
-      if (transientCanvas) { const r = transientCanvas.getBoundingClientRect(); drawTransientScope(transientCanvas.getContext('2d'), r.width, r.height); }
-      if (deesserCanvas) { const r = deesserCanvas.getBoundingClientRect(); drawDeEsserScope(deesserCanvas.getContext('2d'), r.width, r.height, now); }
-      if (riderCanvas) { const r = riderCanvas.getBoundingClientRect(); drawRiderScope(riderCanvas.getContext('2d'), r.width, r.height, now); }
-      if (spacerCanvas) { const r = spacerCanvas.getBoundingClientRect(); drawSpacerScope(spacerCanvas.getContext('2d'), r.width, r.height, now); }
-      if (multibandCanvas) { const r = multibandCanvas.getBoundingClientRect(); drawMultibandScope(multibandCanvas.getContext('2d'), r.width, r.height); }
-      if (resonanceCanvas) { const r = resonanceCanvas.getBoundingClientRect(); drawResonanceScope(resonanceCanvas.getContext('2d'), r.width, r.height, now); }
-      if (voiceVuCanvas) { const r = voiceVuCanvas.getBoundingClientRect(); drawVoiceVU(voiceVuCanvas.getContext('2d'), r.width, r.height, (nL + nR) * 0.5); }
+      advanceSpectra(now);
+      const painters = {
+        toneCanvas: drawToneCurve, widthCanvas: drawWidthScope, tapeVuCanvas: drawTapeVU,
+        glueVuCanvas: drawGlueVU, pumpCanvas: drawPumpCurve, lofiCanvas: drawLofiVinyl,
+        autopanCanvas: drawAutoPanScope, inputVuCanvas: drawInputVU, eqCanvas: drawEqCurve,
+        compVuCanvas: drawCompVU, gateCanvas: drawGateScope, transientCanvas: drawTransientScope,
+        deesserCanvas: drawDeEsserScope, riderCanvas: drawRiderScope, spacerCanvas: drawSpacerScope,
+        multibandCanvas: drawMultibandScope, resonanceCanvas: drawResonanceScope, voiceVuCanvas: drawVoiceVU,
+        vuCanvas: null, sweepCanvas: drawUnderwaterScope
+      };
+      for (const {canvas,kind,id,type} of rackDisplays) {
+        const paint=painters[kind]; if(!paint) continue;
+        const r=canvas.getBoundingClientRect(); if(!r.width || !r.height) continue;
+        const saved=state.modules[type]; visualInstance=id; state.modules[type]=state.modules[id];
+        try { paint(canvas.getContext('2d'),r.width,r.height,
+          ['tapeVuCanvas','glueVuCanvas','inputVuCanvas','compVuCanvas','voiceVuCanvas'].includes(kind) ? (nL+nR)*.5 : now, (nL+nR)*.5); }
+        finally { state.modules[type]=saved; visualInstance=null; }
+      }
       if (standaloneModId && standaloneCanvas) {
         const sr = standaloneCanvas.getBoundingClientRect(), sctx = standaloneCanvas.getContext('2d');
-        if (standaloneModId === 'rider') {
+        const standaloneType = moduleType(standaloneModId);
+        const savedStandalone = state.modules[standaloneType];
+        state.modules[standaloneType] = state.modules[standaloneModId];
+        visualInstance = standaloneModId;
+        try {
+        if (standaloneType === 'rider') {
           drawRiderScope(sctx, sr.width, sr.height, now);
           if (standaloneFaderCap) standaloneFaderCap.style.top = `${(50 + Math.sin(now * 0.004) * (state.modules.rider.range * 2.5)).toFixed(1)}%`;
-        } else if (standaloneModId === 'multiband') drawMultibandScope(sctx, sr.width, sr.height);
-        else if (standaloneModId === 'resonance') drawResonanceScope(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'voice') drawVoiceVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
-        else if (standaloneModId === 'spacer') drawSpacerScope(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'glueComp') drawGlueVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
-        else if (standaloneModId === 'tapeDrive') drawJ37Reels(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'eq') drawEqCurve(sctx, sr.width, sr.height);
-        else if (standaloneModId === 'comp') drawCompVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
-        else if (standaloneModId === 'gate') drawGateScope(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'transient') drawTransientScope(sctx, sr.width, sr.height);
-        else if (standaloneModId === 'deEsser') drawDeEsserScope(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'tone') drawToneCurve(sctx, sr.width, sr.height);
-        else if (standaloneModId === 'width') drawWidthScope(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'pump') drawPumpCurve(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'lofiDrift') drawLofiVinyl(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'autoPan') drawAutoPanScope(sctx, sr.width, sr.height, now);
-        else if (standaloneModId === 'input') drawInputVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
+        } else if (standaloneType === 'multiband') drawMultibandScope(sctx, sr.width, sr.height);
+        else if (standaloneType === 'resonance') drawResonanceScope(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'voice') drawVoiceVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
+        else if (standaloneType === 'spacer') drawSpacerScope(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'glueComp') drawGlueVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
+        else if (standaloneType === 'tapeDrive') drawJ37Reels(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'eq') drawEqCurve(sctx, sr.width, sr.height);
+        else if (standaloneType === 'comp') drawCompVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
+        else if (standaloneType === 'gate') drawGateScope(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'transient') drawTransientScope(sctx, sr.width, sr.height);
+        else if (standaloneType === 'deEsser') drawDeEsserScope(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'tone') drawToneCurve(sctx, sr.width, sr.height);
+        else if (standaloneType === 'width') drawWidthScope(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'pump') drawPumpCurve(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'lofiDrift') drawLofiVinyl(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'autoPan') drawAutoPanScope(sctx, sr.width, sr.height, now);
+        else if (standaloneType === 'input') drawInputVU(sctx, sr.width, sr.height, (nL + nR) * 0.5);
         else drawVU(sctx, sr.width, sr.height, nL, nR);
-      }
-      if (sweepCanvas) {
-        const ctx = sweepCanvas.getContext('2d'), r = sweepCanvas.getBoundingClientRect(), w = r.width, h = r.height;
-        ctx.clearRect(0, 0, w, h); ctx.strokeStyle = 'rgba(255, 180, 60, 0.14)'; ctx.lineWidth = 1;
-        for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo((w / 4) * i, 0); ctx.lineTo((w / 4) * i, h); ctx.stroke(); }
-        const depth = uw.depth / 100, padT = 14, padB = 6, uh = h - padT - padB;
-        ctx.beginPath();
-        if (uw.sweep === 0) { const y = padT + depth * uh; ctx.moveTo(0, y); ctx.lineTo(w, y); }
-        else { for (let i = 0; i <= 52; i++) { const xn = i / 52, y = padT + fnUw(xn) * depth * uh; if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(xn * w, y); } }
-        ctx.strokeStyle = uwOn ? '#ffb338' : '#6e5732'; ctx.lineWidth = 2; ctx.stroke();
-        if (uwOn && uw.sweep > 0) {
-          const px = sweepPhase * w, py = padT + fnUw(sweepPhase) * depth * uh;
-          ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fillStyle = '#fef08a'; ctx.fill();
-        }
+        } finally { state.modules[standaloneType] = savedStandalone; visualInstance = null; }
       }
 
       const out = state.modules.output, outOn = !state.globalBypass && out.enabled;
@@ -5402,7 +5933,11 @@
       if (lufsReadoutEl) lufsReadoutEl.textContent = `${lufsSmooth.toFixed(1)} LUFS`;
       if (grBarEl) grBarEl.style.width = `${Math.min(100, (grSmooth / 12) * 100).toFixed(1)}%`;
       if (grReadoutEl) grReadoutEl.textContent = grSmooth > 0.05 ? `-${grSmooth.toFixed(1)} dB` : '0.0 dB';
-      if (vuCanvas) { const r = vuCanvas.getBoundingClientRect(); drawVU(vuCanvas.getContext('2d'), r.width, r.height, nL, nR); }
+      for (const {canvas, kind} of rackDisplays) {
+        if (kind !== 'vuCanvas') continue;
+        const r = canvas.getBoundingClientRect();
+        if (r.width && r.height) drawVU(canvas.getContext('2d'), r.width, r.height, nL, nR);
+      }
 
       requestAnimationFrame(loop);
     }
@@ -5472,7 +6007,7 @@
         suppressEmit = true;
         try {
           if (ui.skin) setSkin(ui.skin, false);
-          if (Array.isArray(ui.order)) state.order = [...new Set(ui.order.filter(id => MODULES[id] && id !== 'space'))].slice(0, MAX_SLOTS);
+          if (Array.isArray(ui.order)) state.order = [...new Set(ui.order.filter(id => typeof id === 'string' && ensureInstance(id)))].slice(0, MAX_SLOTS);
           soloModId = ui.solo && state.order.includes(ui.solo) ? ui.solo : null;
           if (typeof ui.bpm === 'number') {
             state.bpm = Math.max(40, Math.min(240, ui.bpm));
@@ -5495,7 +6030,21 @@
           renderPresetSelect(); renderRack(); renderBrowser();
         } finally { suppressEmit = false; }
       },
-      setMeterData(data) { hostMeterData = data || null; updateSpectrumDisplays(); updateRiderLevelHistory(); },
+      setMeterData(data) {
+        hostMeterData = data || null;
+        document.querySelectorAll('[data-wlm-id]').forEach(el => {
+          const v = hostMeterData?.modules?.[el.dataset.wlmId]?.[el.dataset.wlmKey];
+          el.textContent = Number.isFinite(v) ? v.toFixed(1) : '—';
+        });
+        document.querySelectorAll('[data-wlm-status]').forEach(el => {
+          const id=el.dataset.wlmStatus, m=hostMeterData?.modules?.[id], p=state.modules[id];
+          if (!m || !p) { el.textContent='Waiting for audio'; return; }
+          const over=m.truePeak>p.peak, loud=m.integrated>p.target;
+          el.textContent=over ? 'True peak above target' : loud ? 'Loudness above target' : p.running ? 'Measuring' : 'Paused';
+          el.style.color=over ? '#ff7777' : loud ? '#f6bc65' : '#91cfac';
+        });
+        updateSpectrumDisplays(); updateRiderLevelHistory();
+      },
       setHostTransport({ bpm, barPhase, isPlaying }) {
         if (typeof bpm === 'number') {
           state.bpm = Math.max(40, Math.min(240, bpm));
@@ -5510,8 +6059,8 @@
         suppressEmit = true;
         try {
           const p = migrateSpacePreset(typeof json === 'string' ? JSON.parse(json) : json);
-          if (p.order) state.order = [...p.order];
-          if (p.modules) state.modules = p.modules;
+          if (Array.isArray(p.order)) state.order = p.order.filter(id => typeof id === 'string' && ensureInstance(id)).slice(0, MAX_SLOTS);
+          if (p.modules) Object.entries(p.modules).forEach(([id, values]) => { if (ensureInstance(id)) state.modules[id] = Object.assign(cloneDef(moduleType(id)), values); });
           if (p.bpm) state.bpm = p.bpm;
           if (typeof p.globalBypass === 'boolean') state.globalBypass = p.globalBypass;
           syncMasterBypassUI(); renderRack(); renderBrowser();

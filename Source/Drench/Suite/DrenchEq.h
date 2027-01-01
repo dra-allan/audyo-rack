@@ -42,6 +42,14 @@ public:
         bell1.reset();
         bell2.reset();
         highShelf.reset();
+        for (auto& band : extra)
+        {
+            band.filter.reset();
+            band.detector.reset();
+            band.envelope = 0;
+            band.tick = 0;
+            band.valid = false;
+        }
     }
 
     void process (juce::AudioBuffer<float>& buffer, const EqParams& params)
@@ -83,6 +91,70 @@ public:
                         s = lowPass[(size_t) k].process (ch, s);
 
                 x[i] = s;
+            }
+        }
+
+        // Run each detector and its gain envelope continuously across host blocks.
+        // Updating the entire block from its final detector value makes the
+        // response depend on host buffer size and can smear transients.
+        const float attack = std::exp (-1.0f / (0.010f * (float) currentSampleRate));
+        const float release = std::exp (-1.0f / (0.100f * (float) currentSampleRate));
+        for (size_t index = 0; index < extra.size(); ++index)
+        {
+            const auto& p = params.extra[index];
+            auto& runtime = extra[index];
+            if (! p.band.on)
+            {
+                if (runtime.valid) { runtime.filter.reset(); runtime.detector.reset(); }
+                runtime.valid = false;
+                runtime.envelope = 0;
+                runtime.tick = 0;
+                continue;
+            }
+            bool changed = ! runtime.valid || runtime.freq != p.band.freq || runtime.q != p.band.q || runtime.shape != p.shape;
+            if (changed)
+            {
+                runtime.detector.setBandPass (currentSampleRate, p.band.freq, p.band.q);
+                runtime.freq = p.band.freq;
+                runtime.q = p.band.q;
+                runtime.shape = p.shape;
+            }
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                if (p.rangeDb != 0.0f)
+                {
+                    float level = 0;
+                    for (int ch = 0; ch < numChannels; ++ch)
+                        level = juce::jmax (level, std::abs (runtime.detector.process (ch, buffer.getSample (ch, i))));
+                    const auto coef = level > runtime.envelope ? attack : release;
+                    runtime.envelope = level + coef * (runtime.envelope - level);
+                }
+
+                // A fixed sample cadence is independent of the host block size.
+                // Static changes still take effect at the first sample.
+                if ((i == 0 && (changed || runtime.baseGain != p.band.gainDb || runtime.range != p.rangeDb
+                                 || runtime.threshold != p.thresholdDb)) || runtime.tick == 0)
+                {
+                    const float db = dsp::gainToDb (runtime.envelope);
+                    const float dynamic = (p.shape <= 2 ? p.rangeDb : 0.0f) * juce::jlimit (0.0f, 1.0f, (db - p.thresholdDb) / 12.0f);
+                    const float gain = p.band.gainDb + dynamic;
+                    if (changed || ! runtime.valid || std::abs (gain - runtime.gain) > 0.025f)
+                    {
+                        auto band = p.band;
+                        band.gainDb = gain;
+                        designShape (runtime.filter, band, p.shape);
+                        runtime.gain = gain;
+                        runtime.valid = true;
+                        changed = false;
+                    }
+                    runtime.baseGain = p.band.gainDb;
+                    runtime.range = p.rangeDb;
+                    runtime.threshold = p.thresholdDb;
+                }
+                runtime.tick = (runtime.tick + 1) % 16;
+                for (int ch = 0; ch < numChannels; ++ch)
+                    buffer.setSample (ch, i, runtime.filter.process (ch, buffer.getSample (ch, i)));
             }
         }
 
@@ -222,6 +294,35 @@ private:
                        (A + 1.0) - (A - 1.0) * cosW - beta);
     }
 
+    void designShape (dsp::Biquad& f, const EqBandParams& b, int shape) const noexcept
+    {
+        switch (shape)
+        {
+            case 1: designShelf (f, b, false); return;
+            case 2: designShelf (f, b, true); return;
+            case 3:
+            {
+                const auto w = omega (b.freq);
+                const auto a = std::sin (w) / (2.0 * juce::jmax (0.05, (double) b.q));
+                setCoeffs (f, 1, -2 * std::cos (w), 1, 1 + a, -2 * std::cos (w), 1 - a);
+                return;
+            }
+            case 4: f.setBandPass (currentSampleRate, b.freq, b.q); return;
+            case 5: f.setHighPass (currentSampleRate, b.freq, b.q); return;
+            case 6: f.setLowPass (currentSampleRate, b.freq, b.q); return;
+            default: designBell (f, b); return;
+        }
+    }
+
+    struct ExtraRuntime
+    {
+        dsp::Biquad filter, detector;
+        float envelope = 0, freq = 0, q = 0, gain = 0;
+        float baseGain = 0, range = 0, threshold = 0;
+        int tick = 0, shape = 0;
+        bool valid = false;
+    };
+    std::array<ExtraRuntime, EqParams::extraBandCount> extra;
     std::array<dsp::Biquad, 4> highPass, lowPass;
     dsp::Biquad lowShelf, bell1, bell2, highShelf;
     int hpStages = 1;

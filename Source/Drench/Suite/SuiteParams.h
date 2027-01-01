@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 // Parameter state for the suite modules. Filled by buildParameterState() in
 // PluginProcessor.cpp from the host parameters declared in
 // DrenchParameters.suite.inc. Include this from DrenchModules.h and add the
@@ -31,6 +33,16 @@ struct EqParams
     bool  enabled = true;
     float outGainDb = 0.0f;
     EqBandParams hp, lowShelf, bell1, bell2, highShelf, lp;
+    static constexpr int extraBandCount = 18;
+    struct DynamicBell
+    {
+        EqBandParams band;
+        // Bell, low shelf, high shelf, notch, band pass, high pass, low pass.
+        int shape = 0;
+        float rangeDb = 0.0f;
+        float thresholdDb = -24.0f;
+    };
+    std::array<DynamicBell, extraBandCount> extra;
     float target = 0.0f;
     bool focusEnabled = false;
     float focusLow = 200.0f;
@@ -39,6 +51,10 @@ struct EqParams
 
 struct CompParams
 {
+    int model = 1;       // 0 clean, 1 black FET, 2 blue FET
+    int ratioMode = 0;   // 4, 8, 12, 20, all
+    float inputDb = 0.0f;
+    bool autoMakeup = false;
     bool  enabled = true;
     float thresholdDb = -18.0f;
     float ratio = 4.0f;
@@ -58,6 +74,8 @@ struct CompParams
 
 struct GateParams
 {
+    bool noiseReduction = false;
+    float reduction = 50.0f;
     bool useSidechain = false;
     bool  enabled = true;
     float thresholdDb = -45.0f;

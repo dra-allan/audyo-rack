@@ -56,7 +56,7 @@ private:
         std::array<float, 2048> mono {}, right {};
         int position = 0, silentTicks = 5;
     };
-    std::array<ModuleVisualHistory, 24> moduleVisuals {};
+    std::array<ModuleVisualHistory, 56> moduleVisuals {};
     std::array<drench::DrenchEngine::GateVisualBlock, 8192> gateBlocks {};
     std::array<float, 256> gateInputHistory {}, gateOutputHistory {};
     int gatePosition = 0, gateBucketSamples = 0, gateSilentTicks = 5;

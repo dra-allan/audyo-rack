@@ -67,10 +67,16 @@ public:
         const auto attackCoef = std::exp (-1.0f / (attackSeconds * (float) currentSampleRate));
         const auto releaseCoef = std::exp (-1.0f / (releaseSeconds * (float) currentSampleRate));
 
-        const auto slope = 1.0f - 1.0f / juce::jmax (1.0f, params.ratio);
-        const auto knee = juce::jmax (0.0f, params.kneeDb);
-        const auto threshold = params.thresholdDb;
-        const auto makeupGain = dsp::dbToGain (params.makeupDb);
+        const bool fet = params.model != 0;
+        constexpr float ratios[] { 4.0f, 8.0f, 12.0f, 20.0f, 12.0f };
+        const int mode = juce::jlimit (0, 4, params.ratioMode);
+        const float ratio = fet ? ratios[mode] : params.ratio;
+        const auto slope = 1.0f - 1.0f / juce::jmax (1.0f, ratio);
+        const auto knee = fet ? (mode == 4 ? 2.0f : 0.5f) : juce::jmax (0.0f, params.kneeDb);
+        const auto threshold = fet ? -18.0f : params.thresholdDb;
+        const float inputGain = fet ? dsp::dbToGain (params.inputDb) : 1.0f;
+        const auto makeupGain = dsp::dbToGain (params.makeupDb + (params.autoMakeup ? -threshold * slope * 0.35f : 0.0f));
+        const float color = params.model == 2 ? 1.8f : 1.1f;
 
         mix.setTargetValue (juce::jlimit (0.0f, 1.0f, params.mixPct * 0.01f));
 
@@ -85,6 +91,7 @@ public:
             {
                 auto s = external ? sidechain->getSample (juce::jmin (ch, sidechain->getNumChannels() - 1), i) : data[ch][i];
 
+                if (fet) s *= inputGain;
                 if (useHpf)
                     s = scHpf.process (ch, s);
 
@@ -127,11 +134,17 @@ public:
             const auto gain = (reductionEnvDb > 1.0e-4f ? dsp::dbToGain (-reductionEnvDb) : 1.0f) * makeupGain;
             const auto m = mix.getNextValue();
             const auto applied = 1.0f - m + m * gain;
-
-            data[0][i] *= applied;
-
-            if (data[1] != nullptr)
-                data[1][i] *= applied;
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                const float dry = data[ch][i];
+                if (fet)
+                {
+                    const float driven = dry * inputGain;
+                    const float colored = std::tanh (color * driven) / color;
+                    data[ch][i] = dry * (1.0f - m) + colored * m * gain;
+                }
+                else data[ch][i] *= applied;
+            }
         }
 
         gainReductionDb.store (maxReduction);

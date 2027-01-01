@@ -227,6 +227,11 @@ public:
         for (auto& d : damping)
             d.reset();
 
+        for (auto& d : bassState) d.reset();
+        for (auto& d : highState) d.reset();
+        for (auto& d : vLowCut) d.reset();
+        for (auto& d : vHighCut) d.reset();
+        vDelay.fill (0);
         phase = 0.0f;
     }
 
@@ -352,7 +357,118 @@ public:
         }
     }
 
+    struct VintageSettings
+    {
+        int mode = 0, color = 1;
+        float size = 100, attack = 50, early = 70, late = 75;
+        float modRate = 0.7f, modDepth = 30, bassMult = 1.2f, bassFreq = 350;
+        float highMult = 0.7f, highFreq = 5000, lowCut = 20, highCut = 20000;
+    };
+
+    // Independent, continuously modulated feedback network for the vintage-style modes.
+    // The profiles describe our own algorithms and share a common stable FDN topology.
+    void processVintage (juce::AudioBuffer<float>& buffer, float decay, float preMs, const VintageSettings& v)
+    {
+        const int channels = juce::jmin (2, buffer.getNumChannels()), count = buffer.getNumSamples();
+        if (channels == 0 || count == 0) return;
+        struct Profile { float scale, diffusion, spread, modulation; };
+        static constexpr Profile profiles[22] {
+            {1.40f,.78f,.85f,.8f},{1.32f,.70f,.90f,.7f},{.86f,.88f,.90f,.45f},
+            {.59f,.63f,.70f,.35f},{.77f,.82f,.65f,.5f},{1.18f,.47f,1,.9f},
+            {1.15f,.68f,1,1.8f},{.40f,.52f,.85f,.3f},{1.75f,.90f,.95f,.65f},
+            {1.50f,.66f,.75f,.7f},{.97f,.72f,.82f,.5f},{.88f,.95f,.95f,.4f},
+            {.64f,.94f,.85f,.35f},{1.24f,.92f,1,.9f},{.78f,.38f,.85f,.2f},
+            {1.55f,.56f,1,.8f},{.86f,.56f,.95f,.65f},{1.06f,.62f,.90f,.7f},
+            {1.80f,.88f,1,.65f},{1.68f,.44f,.88f,.55f},{.92f,.74f,.8f,.55f},
+            {1.46f,.80f,.95f,.55f}
+        };
+        static constexpr float lengths[8] { .0297f,.0371f,.0411f,.0437f,.0533f,.0599f,.0671f,.0719f };
+        static constexpr float sinOffset[8] { 0,.7071f,1,.7071f,0,-.7071f,-1,-.7071f };
+        static constexpr float cosOffset[8] { 1,.7071f,0,-.7071f,-1,-.7071f,0,.7071f };
+        const auto profile = profiles[juce::jlimit (0, 21, v.mode)];
+        const float sr = (float) sampleRate;
+        const float size = juce::jlimit (.1f, 2.f, v.size * .01f);
+        const float diffusionGain = juce::jlimit (0.f, .82f, v.early * .0082f * profile.diffusion / .78f);
+        const float late = juce::jlimit (0.f, 1.f, v.late * .01f);
+        const float earlyLevel = 1.f - juce::jlimit (0.f, 1.f, v.attack * .01f);
+        const float modSamples = sr * .0015f * v.modDepth * .01f * profile.modulation;
+        const float step = juce::jlimit (.05f, 10.f, v.modRate) / sr;
+        const float pre = juce::jlimit (0.f, sr * .12f, preMs * .001f * sr);
+        const auto pole = [sr] (float hz) { return 1.f - std::exp (-2.f * pi * juce::jlimit (10.f, sr * .45f, hz) / sr); };
+        const float bassPole = pole (v.bassFreq), highPole = pole (v.highFreq);
+        const float lowCutPole = pole (v.lowCut);
+        const float highCutPole = pole (juce::jmin (v.highCut, v.color == 0 ? 8000.f : v.color == 1 ? 15000.f : 22000.f));
+        std::array<float, 8> lowFb {}, midFb {}, highFb {}, target {};
+        for (int j = 0; j < 8; ++j)
+        {
+            const float seconds = lengths[j] * profile.scale * size;
+            target[j] = seconds * sr;
+            const auto fb = [seconds, decay] (float mult)
+            { return juce::jlimit (0.f, .9995f, std::pow (10.f, -3.f * seconds / juce::jmax (.05f, decay * mult))); };
+            lowFb[j] = fb (v.bassMult); midFb[j] = fb (1); highFb[j] = fb (v.highMult);
+            if (vDelay[j] <= 0) vDelay[j] = target[j];
+            bassState[j].coefficient = bassPole;
+            highState[j].coefficient = highPole;
+        }
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            vLowCut[ch].coefficient = lowCutPole;
+            vHighCut[ch].coefficient = highCutPole;
+        }
+        auto* l = buffer.getWritePointer (0);
+        auto* r = channels > 1 ? buffer.getWritePointer (1) : l;
+        for (int i = 0; i < count; ++i)
+        {
+            const float inL = l[i], inR = r[i];
+            preDelay.lines[0].push (inL); preDelay.lines[1].push (inR);
+            const float pL = preDelay.lines[0].read (pre), pR = preDelay.lines[1].read (pre);
+            const float earlyL = .55f * pL + .25f * preDelay.lines[1].read (pre + sr * .012f * size)
+                               + .20f * preDelay.lines[0].read (pre + sr * .023f * size);
+            const float earlyR = .55f * pR + .25f * preDelay.lines[0].read (pre + sr * .015f * size)
+                               + .20f * preDelay.lines[1].read (pre + sr * .027f * size);
+            float input = (pL + pR) * .5f;
+            for (int d = 0; d < 4; ++d)
+            {
+                const float tap = diffusion[d].read (sr * (.004f + .002f * d) * juce::jmin (size, 1.8f));
+                const float y = tap - diffusionGain * input;
+                diffusion[d].push (input + diffusionGain * y);
+                input = y;
+            }
+            const float sn = std::sin (phase * 2.f * pi), cs = std::cos (phase * 2.f * pi);
+            std::array<float, 8> taps {}, filtered {};
+            float outL = 0, outR = 0;
+            for (int j = 0; j < 8; ++j)
+            {
+                vDelay[j] += .0015f * (target[j] - vDelay[j]);
+                const float delay = vDelay[j] + modSamples * (sn * cosOffset[j] + cs * sinOffset[j]);
+                taps[j] = lines[j].read (juce::jmax (1.f, delay));
+                const float lo = bassState[j].lowPass (taps[j]);
+                const float belowHi = highState[j].lowPass (taps[j]);
+                filtered[j] = lo * lowFb[j] + (belowHi - lo) * midFb[j] + (taps[j] - belowHi) * highFb[j];
+                if ((j & 1) == 0) outL += taps[j] * .5f; else outR += taps[j] * .5f;
+            }
+            for (int j = 0; j < 8; ++j)
+            {
+                float mixed = 0;
+                for (int k = 0; k < 8; ++k) mixed += hadamard[j][k] * filtered[k];
+                mixed = (1.f - late) * filtered[j] + late * mixed * .35355339f;
+                lines[j].push (input + mixed);
+            }
+            const float wetL = earlyLevel * earlyL + (1.f - .5f * earlyLevel) * outL;
+            const float wetR = earlyLevel * earlyR + (1.f - .5f * earlyLevel) * outR;
+            const float filteredL = vHighCut[0].lowPass (wetL - vLowCut[0].lowPass (wetL));
+            const float filteredR = vHighCut[1].lowPass (wetR - vLowCut[1].lowPass (wetR));
+            const float spread = profile.spread;
+            l[i] = .5f * ((1.f + spread) * filteredL + (1.f - spread) * filteredR);
+            if (channels > 1) r[i] = .5f * ((1.f + spread) * filteredR + (1.f - spread) * filteredL);
+            phase += step; if (phase >= 1.f) phase -= 1.f;
+        }
+    }
+
 private:
+    std::array<float, 8> vDelay {};
+    std::array<OnePole, 8> bassState, highState;
+    std::array<OnePole, 2> vLowCut, vHighCut;
     static constexpr float hadamard[8][8] {
         {  1,  1,  1,  1,  1,  1,  1,  1 },
         {  1, -1,  1, -1,  1, -1,  1, -1 },
@@ -389,6 +505,8 @@ public:
         releaseCoefficient = 1.0f - std::exp (-1.0f / (float) (0.060 * newSampleRate));
         requiredGains.assign ((size_t) (lookaheadSamples + 2), 1.0f);
         attackRamp.assign ((size_t) (lookaheadSamples + 1), 1.0f);
+        minDequeGains.assign ((size_t) (lookaheadSamples + 2), 1.0f);
+        minDequeIndices.assign ((size_t) (lookaheadSamples + 2), 0);
         juce::ignoreUnused (maximumBlockSize);
         reset();
     }
@@ -406,6 +524,8 @@ public:
         requiredPos = 0;
         rampPos = 0;
         rampSum = (double) attackRamp.size();
+        dequeHead = dequeTail = dequeCount = 0;
+        samplePosition = 0;
     }
 
     float process (juce::AudioBuffer<float>& buffer, float ceilingDb, float releaseMs = 60.0f)
@@ -448,12 +568,31 @@ public:
             // then a boxcar average of those minima. The average of values that are all
             // <= the gain a sample needs is itself <= it, so the ceiling holds while the
             // gain eases in over the lookahead instead of stepping.
-            requiredGains[(size_t) requiredPos] = peak > ceiling ? ceiling / peak : 1.0f;
+            const float required = peak > ceiling ? ceiling / peak : 1.0f;
+            requiredGains[(size_t) requiredPos] = required;
             requiredPos = (requiredPos + 1) % (int) requiredGains.size();
 
-            float windowMin = 1.0f;
-            for (const auto g : requiredGains)
-                windowMin = juce::jmin (windowMin, g);
+            const int capacity = (int) minDequeGains.size();
+            while (dequeCount > 0)
+            {
+                const int last = (dequeTail + capacity - 1) % capacity;
+                if (minDequeGains[(size_t) last] < required) break;
+                dequeTail = last;
+                --dequeCount;
+            }
+            minDequeGains[(size_t) dequeTail] = required;
+            minDequeIndices[(size_t) dequeTail] = samplePosition;
+            dequeTail = (dequeTail + 1) % capacity;
+            ++dequeCount;
+            const auto oldest = samplePosition > (uint64_t) lookaheadSamples
+                ? samplePosition - (uint64_t) lookaheadSamples : 0;
+            while (dequeCount > 0 && minDequeIndices[(size_t) dequeHead] < oldest)
+            {
+                dequeHead = (dequeHead + 1) % capacity;
+                --dequeCount;
+            }
+            ++samplePosition;
+            const float windowMin = dequeCount > 0 ? minDequeGains[(size_t) dequeHead] : 1.0f;
 
             rampSum += (double) windowMin - (double) attackRamp[(size_t) rampPos];
             attackRamp[(size_t) rampPos] = windowMin;
@@ -488,6 +627,10 @@ private:
     float maxGainReductionDb = 0.0f;
     std::vector<float> requiredGains;
     std::vector<float> attackRamp;
+    std::vector<float> minDequeGains;
+    std::vector<uint64_t> minDequeIndices;
+    int dequeHead = 0, dequeTail = 0, dequeCount = 0;
+    uint64_t samplePosition = 0;
     int requiredPos = 0;
     int rampPos = 0;
     double rampSum = 0.0;

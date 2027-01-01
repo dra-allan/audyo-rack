@@ -58,6 +58,7 @@ public:
 
     /** Sets a parameter from a UI-facing raw value. */
     void setParameterFromUI (juce::StringRef id, const juce::var& value);
+    void resetCopyBank (int bank);
 
     void enableVisuals (bool enabled) noexcept { visualsEnabled.store (enabled); engine.enableVisuals (enabled); }
     int readVisualSamples (float* destination, float* right, int capacity) noexcept
@@ -81,7 +82,9 @@ public:
     static juce::String makeDefaultUiStateJSON();
 
 private:
-    drench::DrenchParamState buildParameterState() const;
+    drench::DrenchParamState buildParameterState (int bank = -1, int type = -1) const;
+    std::array<std::unique_ptr<std::atomic<float>[]>, 24> copyValues;
+    void resetCopyValues();
     void refreshParameterPointers();
     void migrateV1State (const juce::ValueTree& state);
     void applyOrderFromJSON (const juce::String& json);

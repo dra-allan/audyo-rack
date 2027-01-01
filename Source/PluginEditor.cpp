@@ -57,6 +57,14 @@ AudyoRackEditor::AudyoRackEditor (AudyoRackAudioProcessor& processorToEdit)
             return std::nullopt;
         })
         .withEventListener (juce::Identifier ("drenchReady"), [this] (const juce::var& p) { handleReady (p); })
+        .withEventListener (juce::Identifier ("drenchResetCopy"), [this] (const juce::var& p)
+        {
+            if (auto* obj = p.getDynamicObject())
+            {
+                const auto id = obj->getProperty ("id").toString();
+                processor.resetCopyBank (id.fromFirstOccurrenceOf ("~", false, false).getIntValue() - 1);
+            }
+        })
         .withEventListener (juce::Identifier ("drenchParamBegin"), [this] (const juce::var& p) { handleParamBegin (p); })
         .withEventListener (juce::Identifier ("drenchParam"), [this] (const juce::var& p) { handleParam (p); })
         .withEventListener (juce::Identifier ("drenchParamEnd"), [this] (const juce::var& p) { handleParamEnd (p); })
@@ -216,6 +224,24 @@ void AudyoRackEditor::pushAllParameters()
 
     for (const auto& spec : drench::allParameters())
         map->setProperty (spec.id, processor.getParameterValueForUI (spec.id));
+    const auto ui = juce::JSON::parse (processor.getUiStateJSON());
+    if (auto* obj = ui.getDynamicObject())
+    {
+        const auto order = obj->getProperty ("order");
+        if (order.isArray())
+            for (const auto& item : *order.getArray())
+            {
+                const auto id = item.toString();
+                if (! id.containsChar ('~')) continue;
+                const auto base = id.upToFirstOccurrenceOf ("~", false, false);
+                for (const auto& spec : drench::allParameters())
+                    if (spec.id.upToFirstOccurrenceOf (".", false, false) == base)
+                    {
+                        const auto copyId = id + spec.id.substring (base.length());
+                        map->setProperty (juce::Identifier (copyId), processor.getParameterValueForUI (copyId));
+                    }
+            }
+    }
 
     juce::var mapVar (map.get());
     evaluate ("if (window.DrenchBridge) window.DrenchBridge.setAllParameters("
@@ -363,11 +389,35 @@ void AudyoRackEditor::pushMeterData()
     }
     juce::DynamicObject::Ptr moduleData (new juce::DynamicObject());
     const auto& ids = drench::moduleIds();
-    for (int index = 0; index < juce::jmin (ids.size(), 24); ++index)
+    for (int slot = 0; slot < (int) moduleVisuals.size(); ++slot)
     {
+        const int bank = slot - drench::DrenchEngine::visualModuleCount;
+        const int index = bank < 0 ? slot : processor.getEngine().getCopyType (bank);
+        if (! juce::isPositiveAndBelow (index, ids.size())) continue;
+        if (index == 26)
+        {
+            juce::DynamicObject::Ptr item (new juce::DynamicObject());
+            item->setProperty ("left", (double) processor.getEngine().getClaMeter (bank, 0));
+            item->setProperty ("right", (double) processor.getEngine().getClaMeter (bank, 1));
+            const auto id = ids[index] + (bank < 0 ? juce::String() : "~" + juce::String (bank + 1));
+            moduleData->setProperty (juce::Identifier (id), juce::var (item.get()));
+            continue;
+        }
+        if (index == 29)
+        {
+            const auto v = processor.getEngine().getWlmValues (bank);
+            juce::DynamicObject::Ptr item (new juce::DynamicObject());
+            const char* keys[] = { "momentary", "shortTerm", "integrated", "range", "truePeak" };
+            for (int k = 0; k < 5; ++k) item->setProperty (keys[k], (double) v[(size_t) k]);
+            const auto id = ids[index] + (bank < 0 ? juce::String() : "~" + juce::String (bank + 1));
+            moduleData->setProperty (juce::Identifier (id), juce::var (item.get()));
+            continue;
+        }
         if (! drench::DrenchEngine::hasVisualTap (index)) continue;
-        auto& history = moduleVisuals[(size_t) index];
-        const int n = processor.getEngine().readModuleVisual (index, visualSamples.data(), visualRightSamples.data(), (int) visualSamples.size());
+        auto& history = moduleVisuals[(size_t) slot];
+        const int n = bank < 0
+            ? processor.getEngine().readModuleVisual (index, visualSamples.data(), visualRightSamples.data(), (int) visualSamples.size())
+            : processor.getEngine().readCopyVisual (bank, index, visualSamples.data(), visualRightSamples.data(), (int) visualSamples.size());
         if (n > 0)
         {
             history.silentTicks = 0;
@@ -428,8 +478,10 @@ void AudyoRackEditor::pushMeterData()
             }
             item->setProperty ("stereo", juce::var (stereoModule));
         }
-        moduleData->setProperty (juce::Identifier (ids[index]), juce::var (item.get()));
+        const auto visualId = ids[index] + (bank < 0 ? juce::String() : "~" + juce::String (bank + 1));
+        moduleData->setProperty (juce::Identifier (visualId), juce::var (item.get()));
     }
+    data->setProperty ("sampleRate", processor.getSampleRate() > 0 ? processor.getSampleRate() : 48000.0);
     data->setProperty ("modules", juce::var (moduleData.get()));
     data->setProperty ("stereo", juce::var (stereo));
     data->setProperty ("wave", juce::var (wave));

@@ -14,6 +14,16 @@ class DrenchEngine
 {
 public:
     DrenchEngine();
+    static constexpr int copyCount = 24;
+    int getCopyType (int bank) const noexcept { return copyTypes[(size_t) bank].load (std::memory_order_acquire); }
+    void setCopyParameters (int bank, const DrenchParamState& p)
+    {
+        if (getCopyType (bank) >= 0) copyEngines[(size_t) bank]->setParameters (p);
+    }
+    int readCopyVisual (int bank, int type, float* l, float* r, int n) noexcept
+    {
+        return getCopyType (bank) >= 0 ? copyEngines[(size_t) bank]->readModuleVisual (type, l, r, n) : 0;
+    }
 
     void prepare (double sampleRate, int maximumBlockSize);
     void reset();
@@ -29,12 +39,12 @@ public:
     void process (juce::AudioBuffer<float>& buffer, const TransportState& transport,
                       const juce::AudioBuffer<float>* sidechain = nullptr);
 
-    static constexpr int visualModuleCount = 24;
+    static constexpr int visualModuleCount = 32;
     static bool hasVisualTap (int index) noexcept
     {
         switch (index)
         {
-            case 0: case 3: case 4: case 8: case 10: case 12: case 14:
+            case 0: case 3: case 4: case 7: case 8: case 10: case 12: case 13: case 14:
             case 15: case 16: case 17: case 18: case 19: case 20: case 22: case 23:
                 return true;
             default: return false;
@@ -42,8 +52,26 @@ public:
     }
     struct GateVisualBlock { float input = 0.0f, output = 0.0f; int samples = 0; };
     int readGateVisual (GateVisualBlock* destination, int capacity) noexcept;
-    void enableVisuals (bool enabled) noexcept { visualEnabled.store (enabled, std::memory_order_relaxed); }
+    void enableVisuals (bool enabled) noexcept
+    {
+        visualEnabled.store (enabled, std::memory_order_relaxed);
+        for (auto& child : copyEngines) if (child != nullptr) child->enableVisuals (enabled);
+    }
     int readModuleVisual (int index, float* left, float* right, int capacity) noexcept;
+
+    float getClaMeter (int bank, int channel) const noexcept
+    {
+        const auto* engine = bank < 0 ? this : copyEngines[(size_t) bank].get();
+        return engine != nullptr ? engine->claMixModule.meter (channel) : -100.0f;
+    }
+
+    std::array<float, 5> getWlmValues (int bank = -1) const noexcept
+    {
+        const auto* engine = bank < 0 ? this : copyEngines[(size_t) bank].get();
+        if (engine == nullptr) return { -100, -100, -100, 0, -100 };
+        const auto& m = engine->wlmModule;
+        return { m.momentary(), m.shortTerm(), m.integrated(), m.range(), m.peak() };
+    }
 
     float getPeakDbL() const noexcept { return peakDbL.load(); }
     float getPeakDbR() const noexcept { return peakDbR.load(); }
@@ -95,6 +123,13 @@ private:
     void processModule (int moduleIndex, juce::AudioBuffer<float>& buffer,
                         const DrenchParamState& params, const TransportState& transport);
 
+    ClaMixModule claMixModule;
+    GodParticleModule godParticleModule;
+    DrumButterModule drumButterModule;
+    WlmModule wlmModule;
+    WavesTuneModule wavesTuneModule;
+    Rs56Module rs56Module;
+    Meq5Module meq5Module;
     ToneModule toneModule;
     MovementModule movementModule;
     SpaceModule spaceModule;
@@ -123,6 +158,8 @@ private:
     juce::SpinLock parameterLock;
     DrenchParamState currentParameters;
 
+    std::array<std::unique_ptr<DrenchEngine>, copyCount> copyEngines;
+    std::array<std::atomic<int>, copyCount> copyTypes;
     juce::SpinLock orderLock;
     std::vector<int> chainOrder;
     std::vector<int> processOrder;
@@ -145,27 +182,45 @@ private:
     TargetDetector transientTargetDetector;
     TargetDetector deEsserTargetDetector;
 
-    // Focus filter bank (placeholder)
+    // Each module owns its crossover history. The difference bands reconstruct
+    // the input exactly when the focused processor is at unity.
     struct FocusSplitter
     {
-        void prepare (double /*sampleRate*/, int /*maxBlock*/) {}
-        void setFrequencies (float /*lowHz*/, float /*highHz*/) {}
-        void split (juce::AudioBuffer<float>& buffer, juce::AudioBuffer<float>& low, juce::AudioBuffer<float>& mid, juce::AudioBuffer<float>& high, juce::AudioBuffer<float>& /*temp*/)
+        dsp::Biquad lowFilter, highFilter;
+        double sampleRate = 48000.0;
+        float lastLow = -1.0f, lastHigh = -1.0f;
+        void prepare (double sr, int) { sampleRate = sr; lastLow = lastHigh = -1; reset(); }
+        void reset() { lowFilter.reset(); highFilter.reset(); }
+        void setFrequencies (float lowHz, float highHz)
         {
-            low.clear();
-            high.clear();
-            mid = buffer;
+            lowHz = juce::jlimit (10.0f, (float) sampleRate * 0.44f, lowHz);
+            highHz = juce::jlimit (lowHz + 1.0f, (float) sampleRate * 0.45f, highHz);
+            if (lowHz != lastLow) { lowFilter.setLowPass (sampleRate, lowHz); lastLow = lowHz; }
+            if (highHz != lastHigh) { highFilter.setLowPass (sampleRate, highHz); lastHigh = highHz; }
         }
-        void merge (juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& low, const juce::AudioBuffer<float>& mid, const juce::AudioBuffer<float>& high)
+        void split (const juce::AudioBuffer<float>& input, juce::AudioBuffer<float>& low,
+                    juce::AudioBuffer<float>& mid, juce::AudioBuffer<float>& high, juce::AudioBuffer<float>&)
         {
-            buffer = mid;
-            buffer.addFrom (0, 0, low, 0, 0, low.getNumSamples(), 1.0f);
-            buffer.addFrom (1, 0, low, 0, 0, low.getNumSamples(), 1.0f);
-            buffer.addFrom (0, 0, high, 0, 0, high.getNumSamples(), 1.0f);
-            buffer.addFrom (1, 0, high, 0, 0, high.getNumSamples(), 1.0f);
+            const int channels = juce::jmin (2, input.getNumChannels()), samples = input.getNumSamples();
+            for (int ch = 0; ch < channels; ++ch)
+                for (int i = 0; i < samples; ++i)
+                {
+                    const float x = input.getSample (ch, i);
+                    const float l = lowFilter.process (ch, x), h = highFilter.process (ch, x);
+                    low.setSample (ch, i, l);
+                    mid.setSample (ch, i, h - l);
+                    high.setSample (ch, i, x - h);
+                }
+        }
+        void merge (juce::AudioBuffer<float>& output, const juce::AudioBuffer<float>& low,
+                    const juce::AudioBuffer<float>& mid, const juce::AudioBuffer<float>& high)
+        {
+            for (int ch = 0; ch < mid.getNumChannels(); ++ch)
+                for (int i = 0; i < mid.getNumSamples(); ++i)
+                    output.setSample (ch, i, low.getSample (ch, i) + mid.getSample (ch, i) + high.getSample (ch, i));
         }
     };
-    FocusSplitter focusSplitter;
+    std::array<FocusSplitter, visualModuleCount> focusSplitters;
     juce::AudioBuffer<float> focusLow, focusMid, focusHigh, focusTemp;
 
     juce::AudioBuffer<float> targetWeight;

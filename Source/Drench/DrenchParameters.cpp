@@ -1,8 +1,8 @@
 #include "DrenchParameters.h"
+#include "Suite/SuiteParams.h"
+#include <cmath>
 #include <unordered_map>
 #include <string_view>
-
-#include <cmath>
 
 namespace drench
 {
@@ -297,6 +297,191 @@ std::vector<ParamSpec> buildParameters()
     addFloat ("pump.phase", "PHASE", "deg", 0, 360, 0, false, 0);
     addBool ("gate.useSc", "Gate External Sidechain", false);
     addBool ("deEsser.useSc", "De-Esser External Sidechain", false);
+    addChoice ("comp.model", "Circuit", "",
+               { textChoice ("CLEAN", "Clean"), textChoice ("BLACK", "Black FET"),
+                 textChoice ("BLUE", "Blue FET") }, 1);
+    addChoice ("comp.ratioMode", "FET Ratio", "",
+               { textChoice ("4", "4:1"), textChoice ("8", "8:1"), textChoice ("12", "12:1"),
+                 textChoice ("20", "20:1"), textChoice ("ALL", "All") }, 0);
+    addFloat ("comp.input", "INPUT", "dB", -24.0f, 24.0f, 0.0f, false, 1);
+    addBool ("comp.autoMakeup", "Auto makeup", false);
+    addBool ("glueComp.voxMode", "Vocal dynamics mode", true);
+    addFloat ("glueComp.voxGate", "Gate", "dB", -80, 0, -80, false, 1);
+    addFloat ("glueComp.voxGain", "Output gain", "dB", -36, 12, 0, false, 1);
+    // Append additional parametric bands without changing existing parameter indices.
+    for (int i = 0; i < EqParams::extraBandCount; ++i)
+    {
+        const auto prefix = "eq.x" + juce::String (i + 1);
+        const auto label = "Band " + juce::String (i + 7) + " ";
+        const float frequency = 30.0f * std::pow (600.0f, (float) i / 17.0f);
+        addBool ((prefix + "On").toRawUTF8(), (label + "Active").toRawUTF8(), false);
+        addFloat ((prefix + "Freq").toRawUTF8(), (label + "Frequency").toRawUTF8(), "Hz", 20, 20000, frequency, true, 0);
+        addFloat ((prefix + "Gain").toRawUTF8(), (label + "Gain").toRawUTF8(), "dB", -18, 18, 0, false, 1);
+        addFloat ((prefix + "Q").toRawUTF8(), (label + "Q").toRawUTF8(), "", 0.1f, 10, 1, true, 2);
+        addFloat ((prefix + "Range").toRawUTF8(), (label + "Dynamic range").toRawUTF8(), "dB", -18, 18, 0, false, 1);
+        addFloat ((prefix + "Threshold").toRawUTF8(), (label + "Threshold").toRawUTF8(), "dB", -60, 0, -24, false, 1);
+    }
+    addChoice ("delay.routing", "Routing", "", { textChoice ("STEREO", "Stereo"), textChoice ("PING", "Ping pong"), textChoice ("DUAL", "Dual") }, 0);
+    addChoice ("delay.timing", "Sync mode", "", { textChoice ("HOST", "Host"), textChoice ("BPM", "BPM"), textChoice ("MS", "Milliseconds") }, 0);
+    addChoice ("delay.rightSync", "Right note", "", { textChoice ("1/8", "1/8"), textChoice ("1/8D", "1/8D"), textChoice ("1/4", "1/4"), textChoice ("1/4D", "1/4D"), textChoice ("1/2", "1/2") }, 2);
+    addChoice ("delay.analog", "Analog character", "", { textChoice ("OFF", "Off"), textChoice ("1", "1"), textChoice ("2", "2"), textChoice ("3", "3"), textChoice ("4", "4") }, 0);
+    addBool ("delay.reverseL", "Invert left", false);
+    addBool ("delay.reverseR", "Invert right", false);
+    addBool ("delay.loFi", "LoFi", false);
+    addBool ("delay.filterLink", "Link filters", false);
+    addFloat ("delay.ms", "TIME L", "ms", 1, 3500, 500, true, 0);
+    addFloat ("delay.rightMs", "TIME R", "ms", 1, 3500, 375, true, 0);
+    addFloat ("delay.bpm", "BPM", "BPM", 30, 300, 120, false, 1);
+    addFloat ("delay.output", "OUTPUT", "dB", -24, 24, 0, false, 1);
+    addFloat ("delay.boost", "FEEDBACK DRIVE", "%", 0, 110, 0, false, 0);
+    addFloat ("delay.highPass", "HI PASS", "Hz", 0, 20000, 0, false, 0);
+    addFloat ("delay.lowPass", "LO PASS", "Hz", 20, 20000, 20000, true, 0);
+    addFloat ("delay.modDepth", "MOD DEPTH", "ms", 0, 20, 0, false, 1);
+    addFloat ("delay.modRate", "MOD RATE", "Hz", 0.1f, 10, 0.5f, true, 2);
+    addBool ("width.imager", "Stereo imager mode", true);
+    addBool ("width.msInput", "M/S input", false);
+    addFloat ("width.gain", "GAIN", "dB", -24, 24, 0, false, 1);
+    addFloat ("width.rotation", "ROTATION", "deg", -45, 45, 0, false, 1);
+    addFloat ("width.asymmetry", "ASYMMETRY", "%", -100, 100, 0, false, 0);
+    addBool ("reverb.vintage", "Vintage reverb mode", true);
+    addChoice ("reverb.vMode", "Reverb algorithm", "", { textChoice ("CONCERT_HALL", "CONCERT HALL"), textChoice ("BRIGHT_HALL", "BRIGHT HALL"), textChoice ("PLATE", "PLATE"), textChoice ("ROOM", "ROOM"), textChoice ("CHAMBER", "CHAMBER"), textChoice ("RANDOM_SPACE", "RANDOM SPACE"), textChoice ("CHORUS_SPACE", "CHORUS SPACE"), textChoice ("AMBIENCE", "AMBIENCE"), textChoice ("SANCTUARY", "SANCTUARY"), textChoice ("DIRTY_HALL", "DIRTY HALL"), textChoice ("DIRTY_PLATE", "DIRTY PLATE"), textChoice ("SMOOTH_PLATE", "SMOOTH PLATE"), textChoice ("SMOOTH_ROOM", "SMOOTH ROOM"), textChoice ("SMOOTH_RANDOM", "SMOOTH RANDOM"), textChoice ("NONLIN", "NONLIN"), textChoice ("CHAOTIC_HALL", "CHAOTIC HALL"), textChoice ("CHAOTIC_CHAMBER", "CHAOTIC CHAMBER"), textChoice ("CHAOTIC_NEUTRAL", "CHAOTIC NEUTRAL"), textChoice ("CATHEDRAL", "CATHEDRAL"), textChoice ("PALACE", "PALACE"), textChoice ("CHAMBER_1979", "CHAMBER 1979"), textChoice ("HALL_1984", "HALL 1984") }, 0);
+    addChoice ("reverb.color", "Color", "", { textChoice ("70S", "1970s"), textChoice ("80S", "1980s"), textChoice ("NOW", "Now") }, 1);
+    addFloat ("reverb.vDecay", "DECAY", "s", 0.2f, 70, 2.4f, true, 2);
+    addFloat ("reverb.size", "SIZE", "%", 10, 200, 100, false, 0);
+    addFloat ("reverb.attack", "ATTACK", "%", 0, 100, 50, false, 0);
+    addFloat ("reverb.early", "EARLY DIFF", "%", 0, 100, 70, false, 0);
+    addFloat ("reverb.late", "LATE DIFF", "%", 0, 100, 75, false, 0);
+    addFloat ("reverb.modRate", "MOD RATE", "Hz", 0.05f, 10, 0.7f, true, 2);
+    addFloat ("reverb.modDepth", "MOD DEPTH", "%", 0, 100, 30, false, 0);
+    addFloat ("reverb.bassMult", "BASS MULT", "x", 0.25f, 4, 1.2f, true, 2);
+    addFloat ("reverb.bassFreq", "BASS FREQ", "Hz", 50, 2000, 350, true, 0);
+    addFloat ("reverb.highMult", "HIGH MULT", "x", 0.1f, 1.5f, 0.7f, true, 2);
+    addFloat ("reverb.highFreq", "HIGH FREQ", "Hz", 1000, 20000, 5000, true, 0);
+    addFloat ("reverb.lowCut", "LOW CUT", "Hz", 20, 2000, 20, true, 0);
+    addFloat ("reverb.highCut", "HIGH CUT", "Hz", 1000, 20000, 20000, true, 0);
+    addBool ("rs56.enabled", "RS56 ENABLED", true);
+    addChoice ("rs56.mode", "RS56 MODE", "", { textChoice ("STEREO", "STEREO"), textChoice ("DUO", "DUO"), textChoice ("MS", "MS") }, 0);
+    addChoice ("rs56.monitor", "RS56 MONITOR", "", { textChoice ("LEFT_MID", "LEFT_MID"), textChoice ("MONO", "MONO"), textChoice ("STEREO", "STEREO"), textChoice ("RIGHT_SIDE", "RIGHT_SIDE") }, 2);
+    addBool ("rs56.phase", "RS56 PHASE", false);
+    addFloat ("rs56.outA", "RS56 OUTA", "dB", -24, 12, 0, false, 1);
+    addFloat ("rs56.outB", "RS56 OUTB", "dB", -24, 12, 0, false, 1);
+    addBool ("rs56.ABassOn", "RS56 ABASSON", true);
+    addChoice ("rs56.ABassFreq", "RS56 ABASSFREQ", "", { textChoice ("32", "32"), textChoice ("64", "64"), textChoice ("128", "128"), textChoice ("256", "256") }, 1);
+    addChoice ("rs56.ABassShape", "RS56 ABASSSHAPE", "", { textChoice ("LOW_END", "LOW_END"), textChoice ("BLUNT", "BLUNT"), textChoice ("MED_BLUNT", "MED_BLUNT"), textChoice ("MED_SHARP", "MED_SHARP"), textChoice ("SHARP", "SHARP"), textChoice ("HIGH_END", "HIGH_END") }, 0);
+    addFloat ("rs56.ABassGain", "RS56 ABASSGAIN", "dB", -20, 20, 0, false, 1);
+    addBool ("rs56.ATrebleOn", "RS56 ATREBLEON", true);
+    addChoice ("rs56.ATrebleFreq", "RS56 ATREBLEFREQ", "", { textChoice ("512", "512"), textChoice ("1024", "1024"), textChoice ("2048", "2048"), textChoice ("4096", "4096") }, 2);
+    addChoice ("rs56.ATrebleShape", "RS56 ATREBLESHAPE", "", { textChoice ("LOW_END", "LOW_END"), textChoice ("BLUNT", "BLUNT"), textChoice ("MED_BLUNT", "MED_BLUNT"), textChoice ("MED_SHARP", "MED_SHARP"), textChoice ("SHARP", "SHARP"), textChoice ("HIGH_END", "HIGH_END") }, 2);
+    addFloat ("rs56.ATrebleGain", "RS56 ATREBLEGAIN", "dB", -20, 20, 0, false, 1);
+    addBool ("rs56.ATopOn", "RS56 ATOPON", true);
+    addChoice ("rs56.ATopFreq", "RS56 ATOPFREQ", "", { textChoice ("5800", "5800"), textChoice ("8192", "8192"), textChoice ("11600", "11600"), textChoice ("16400", "16400") }, 0);
+    addChoice ("rs56.ATopShape", "RS56 ATOPSHAPE", "", { textChoice ("LOW_END", "LOW_END"), textChoice ("BLUNT", "BLUNT"), textChoice ("MED_BLUNT", "MED_BLUNT"), textChoice ("MED_SHARP", "MED_SHARP"), textChoice ("SHARP", "SHARP"), textChoice ("HIGH_END", "HIGH_END") }, 5);
+    addFloat ("rs56.ATopGain", "RS56 ATOPGAIN", "dB", -20, 20, 0, false, 1);
+    addBool ("rs56.BBassOn", "RS56 BBASSON", true);
+    addChoice ("rs56.BBassFreq", "RS56 BBASSFREQ", "", { textChoice ("32", "32"), textChoice ("64", "64"), textChoice ("128", "128"), textChoice ("256", "256") }, 1);
+    addChoice ("rs56.BBassShape", "RS56 BBASSSHAPE", "", { textChoice ("LOW_END", "LOW_END"), textChoice ("BLUNT", "BLUNT"), textChoice ("MED_BLUNT", "MED_BLUNT"), textChoice ("MED_SHARP", "MED_SHARP"), textChoice ("SHARP", "SHARP"), textChoice ("HIGH_END", "HIGH_END") }, 0);
+    addFloat ("rs56.BBassGain", "RS56 BBASSGAIN", "dB", -20, 20, 0, false, 1);
+    addBool ("rs56.BTrebleOn", "RS56 BTREBLEON", true);
+    addChoice ("rs56.BTrebleFreq", "RS56 BTREBLEFREQ", "", { textChoice ("512", "512"), textChoice ("1024", "1024"), textChoice ("2048", "2048"), textChoice ("4096", "4096") }, 2);
+    addChoice ("rs56.BTrebleShape", "RS56 BTREBLESHAPE", "", { textChoice ("LOW_END", "LOW_END"), textChoice ("BLUNT", "BLUNT"), textChoice ("MED_BLUNT", "MED_BLUNT"), textChoice ("MED_SHARP", "MED_SHARP"), textChoice ("SHARP", "SHARP"), textChoice ("HIGH_END", "HIGH_END") }, 2);
+    addFloat ("rs56.BTrebleGain", "RS56 BTREBLEGAIN", "dB", -20, 20, 0, false, 1);
+    addBool ("rs56.BTopOn", "RS56 BTOPON", true);
+    addChoice ("rs56.BTopFreq", "RS56 BTOPFREQ", "", { textChoice ("5800", "5800"), textChoice ("8192", "8192"), textChoice ("11600", "11600"), textChoice ("16400", "16400") }, 0);
+    addChoice ("rs56.BTopShape", "RS56 BTOPSHAPE", "", { textChoice ("LOW_END", "LOW_END"), textChoice ("BLUNT", "BLUNT"), textChoice ("MED_BLUNT", "MED_BLUNT"), textChoice ("MED_SHARP", "MED_SHARP"), textChoice ("SHARP", "SHARP"), textChoice ("HIGH_END", "HIGH_END") }, 5);
+    addFloat ("rs56.BTopGain", "RS56 BTOPGAIN", "dB", -20, 20, 0, false, 1);
+    addBool ("meq5.enabled", "MEQ5 ENABLED", true);
+    addBool ("meq5.eqOn", "MEQ5 EQON", true);
+    addChoice ("meq5.lowFreq", "MEQ5 LOWFREQ", "", { textChoice ("200", "200"), textChoice ("300", "300"), textChoice ("500", "500"), textChoice ("700", "700"), textChoice ("1000", "1000") }, 0);
+    addFloat ("meq5.lowBoost", "MEQ5 LOWBOOST", "dB", 0, 10, 0, false, 1);
+    addChoice ("meq5.dipFreq", "MEQ5 DIPFREQ", "", { textChoice ("200", "200"), textChoice ("300", "300"), textChoice ("500", "500"), textChoice ("700", "700"), textChoice ("1000", "1000"), textChoice ("1500", "1500"), textChoice ("2000", "2000"), textChoice ("3000", "3000"), textChoice ("4000", "4000"), textChoice ("5000", "5000"), textChoice ("7000", "7000") }, 0);
+    addFloat ("meq5.dip", "MEQ5 DIP", "dB", 0, 10, 0, false, 1);
+    addChoice ("meq5.highFreq", "MEQ5 HIGHFREQ", "", { textChoice ("1500", "1500"), textChoice ("2000", "2000"), textChoice ("3000", "3000"), textChoice ("4000", "4000"), textChoice ("5000", "5000") }, 0);
+    addFloat ("meq5.highBoost", "MEQ5 HIGHBOOST", "dB", 0, 10, 0, false, 1);
+    addFloat ("meq5.gain", "MEQ5 GAIN", "dB", -12, 12, 0, false, 1);
+    addBool ("claMix.enabled", "claMix enabled", true);
+    addFloat ("claMix.input", "claMix input", "dB", -12, 12, 0, false, 1);
+    addFloat ("claMix.bass", "claMix bass", "dB", -10, 10, 0, false, 1);
+    addBool ("claMix.bassOn", "claMix bassOn", true);
+    addFloat ("claMix.treble", "claMix treble", "dB", -10, 10, 0, false, 1);
+    addBool ("claMix.trebleOn", "claMix trebleOn", true);
+    addFloat ("claMix.glue", "claMix glue", "dB", -10, 10, 0, false, 1);
+    addChoice ("claMix.glueType", "claMix glueType", "", { textChoice ("A", "A"), textChoice ("B", "B") }, 0);
+    addBool ("claMix.glueOn", "claMix glueOn", true);
+    addFloat ("claMix.drive", "claMix drive", "dB", -10, 10, 0, false, 1);
+    addBool ("claMix.driveOn", "claMix driveOn", true);
+    addFloat ("claMix.output", "claMix output", "dB", -12, 12, 0, false, 1);
+    addChoice ("claMix.meter", "claMix meter", "", { textChoice ("INPUT", "INPUT"), textChoice ("OUTPUT", "OUTPUT"), textChoice ("GR", "GR") }, 1);
+    addFloat ("claMix.calL", "claMix calL", "dB", -24, -6, -18, false, 1);
+    addFloat ("claMix.calR", "claMix calR", "dB", -24, -6, -18, false, 1);
+    addBool ("claMix.link", "claMix link", false);
+    addBool ("godParticle.enabled", "godParticle enabled", true);
+    addFloat ("godParticle.input", "godParticle input", "dB", -18, 18, 0, false, 1);
+    addFloat ("godParticle.output", "godParticle output", "dB", -18, 18, 0, false, 1);
+    addFloat ("godParticle.low", "godParticle low", "dB", -12, 12, 0, false, 1);
+    addFloat ("godParticle.mid", "godParticle mid", "dB", -12, 12, 0, false, 1);
+    addFloat ("godParticle.high", "godParticle high", "dB", -12, 12, 0, false, 1);
+    addBool ("godParticle.eqOn", "godParticle eqOn", true);
+    addFloat ("godParticle.character", "godParticle character", "%", 0, 100, 50, false, 1);
+    addBool ("godParticle.characterOn", "godParticle characterOn", true);
+    addFloat ("godParticle.limitGain", "godParticle limitGain", "dB", 0, 18, 0, false, 1);
+    addBool ("godParticle.limitOn", "godParticle limitOn", true);
+    addBool ("drumButter.enabled", "drumButter enabled", true);
+    addFloat ("drumButter.magnitude", "drumButter magnitude", "%", 0, 100, 100, false, 1);
+    addFloat ("drumButter.boom", "drumButter boom", "%", 0, 100, 66.858, false, 1);
+    addFloat ("drumButter.shack", "drumButter shack", "%", 0, 100, 25, false, 1);
+    addFloat ("drumButter.shift", "drumButter shift", "%", -100, 100, 0, false, 1);
+    addFloat ("drumButter.space", "drumButter space", "%", 0, 100, 13.805, false, 1);
+    addFloat ("drumButter.comp", "drumButter comp", "%", 0, 100, 69.025, false, 1);
+    addFloat ("drumButter.sat", "drumButter sat", "%", 0, 100, 14.08, false, 1);
+    addFloat ("drumButter.more", "drumButter more", "%", 0, 100, 16.484, false, 1);
+    addFloat ("drumButter.boomThresh", "drumButter boomThresh", "%", 0, 100, 20, false, 1);
+    addFloat ("drumButter.boomPitch", "drumButter boomPitch", "Hz", 30, 180, 55, false, 1);
+    addFloat ("drumButter.boomDecay", "drumButter boomDecay", "ms", 20, 800, 180, false, 1);
+    addFloat ("drumButter.shackThresh", "drumButter shackThresh", "%", 0, 100, 60, false, 1);
+    addFloat ("drumButter.shackDecay", "drumButter shackDecay", "ms", 10, 500, 120, false, 1);
+    addFloat ("drumButter.spaceWidth", "drumButter spaceWidth", "%", 0, 100, 90, false, 1);
+    addFloat ("drumButter.preDelay", "drumButter preDelay", "ms", 0, 100, 14, false, 1);
+    addChoice ("drumButter.compMode", "drumButter compMode", "", { textChoice ("1", "1"), textChoice ("2", "2"), textChoice ("3", "3"), textChoice ("4", "4"), textChoice ("5", "5"), textChoice ("6", "6") }, 0);
+    addChoice ("drumButter.satMode", "drumButter satMode", "", { textChoice ("1", "1"), textChoice ("2", "2"), textChoice ("3", "3"), textChoice ("4", "4"), textChoice ("5", "5"), textChoice ("6", "6") }, 2);
+    addFloat ("drumButter.satFlavor", "drumButter satFlavor", "%", 0, 100, 50, false, 1);
+    addChoice ("drumButter.moreMode", "drumButter moreMode", "", { textChoice ("1", "1"), textChoice ("2", "2"), textChoice ("3", "3") }, 1);
+    addBool ("wlm.enabled", "wlm enabled", true);
+    addBool ("wlm.running", "wlm running", true);
+    addBool ("wlm.reset", "wlm reset", false);
+    addFloat ("wlm.target", "wlm target", "LUFS", -36, -5, -23, false, 1);
+    addFloat ("wlm.peak", "wlm peak", "dBTP", -12, 0, -1, false, 1);
+    addChoice ("wlm.method", "wlm method", "", { textChoice ("ITU-R BS.1770", "ITU-R BS.1770") }, 0);
+    addBool ("wlm.highPass", "wlm highPass", false);
+    addFloat ("wlm.hpFreq", "wlm hpFreq", "Hz", 20, 1000, 80, false, 1);
+    addBool ("wlm.lowPass", "wlm lowPass", false);
+    addFloat ("wlm.lpFreq", "wlm lpFreq", "Hz", 1000, 20000, 18000, false, 1);
+    addBool ("wavesTune.enabled", "wavesTune enabled", true);
+    addBool ("wavesTune.correctionOn", "wavesTune correctionOn", true);
+    addFloat ("wavesTune.speed", "wavesTune speed", "ms", 0, 200, 20, false, 1);
+    addFloat ("wavesTune.transition", "wavesTune transition", "ms", 0, 100, 60, false, 1);
+    addFloat ("wavesTune.amount", "wavesTune amount", "%", 0, 100, 100, false, 1);
+    addFloat ("wavesTune.reference", "wavesTune reference", "Hz", 420, 460, 440, false, 1);
+    addFloat ("wavesTune.toleranceTime", "wavesTune toleranceTime", "ms", 0, 200, 0, false, 1);
+    addFloat ("wavesTune.toleranceCents", "wavesTune toleranceCents", "ct", 0, 100, 0, false, 1);
+    addBool ("wavesTune.vibratoOn", "wavesTune vibratoOn", false);
+    addFloat ("wavesTune.vibratoDepth", "wavesTune vibratoDepth", "%", 0, 100, 50, false, 1);
+    addChoice ("wavesTune.root", "wavesTune root", "", { textChoice ("C", "C"), textChoice ("C#", "C#"), textChoice ("D", "D"), textChoice ("D#", "D#"), textChoice ("E", "E"), textChoice ("F", "F"), textChoice ("F#", "F#"), textChoice ("G", "G"), textChoice ("G#", "G#"), textChoice ("A", "A"), textChoice ("A#", "A#"), textChoice ("B", "B") }, 0);
+    addChoice ("wavesTune.scale", "wavesTune scale", "", { textChoice ("CHROMATIC", "CHROMATIC"), textChoice ("MAJOR", "MAJOR"), textChoice ("MINOR", "MINOR"), textChoice ("DORIAN", "DORIAN"), textChoice ("MIXOLYDIAN", "MIXOLYDIAN"), textChoice ("PENTATONIC", "PENTATONIC") }, 0);
+    // Append new parameters to preserve existing automation indices.
+    addChoice ("gate.mode", "Gate processing mode", "",
+        { textChoice ("NOISE", "Noise reduction"), textChoice ("GATE", "Gate") }, 0);
+    addFloat ("gate.reduction", "Noise reduction", "%", 0, 100, 50, false, 1);
+    // Append shape choices to preserve the indices of existing automation.
+    for (int i = 0; i < EqParams::extraBandCount; ++i)
+    {
+        const auto id = "eq.x" + juce::String (i + 1) + "Shape";
+        const auto label = "Band " + juce::String (i + 7) + " shape";
+        addChoice (id.toRawUTF8(), label.toRawUTF8(), "",
+            { textChoice ("BELL", "Bell"), textChoice ("LOW_SHELF", "Low shelf"),
+              textChoice ("HIGH_SHELF", "High shelf"), textChoice ("NOTCH", "Notch"),
+              textChoice ("BAND_PASS", "Band pass"), textChoice ("HIGH_PASS", "High pass"),
+              textChoice ("LOW_PASS", "Low pass") }, 0);
+    }
     return p;
 }
 
@@ -308,12 +493,8 @@ const juce::StringArray& moduleIds()
         "tone", "movement", "space", "width", "underwater", "output",
         "tapeDrive", "glueComp", "pump", "lofiDrift", "autoPan",
         "input", "eq", "comp", "gate", "transient", "deEsser",
-        "rider", "spacer", "multiband", "resonance", "voice", "delay", "reverb"
+        "rider", "spacer", "multiband", "resonance", "voice", "delay", "reverb", "rs56", "meq5", "claMix", "godParticle", "drumButter", "wlm", "wavesTune"
     };
-    return ids;
-    return ids;
-    return ids;
-    return ids;
     return ids;
 }
 

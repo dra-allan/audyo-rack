@@ -41,6 +41,7 @@ AudyoRackAudioProcessor::AudyoRackAudioProcessor()
       uiStateJSON (makeDefaultUiStateJSON())
 {
     refreshParameterPointers();
+    resetCopyValues();
     applyOrderFromJSON (uiStateJSON);
     engine.setParameters (buildParameterState());
 }
@@ -63,11 +64,45 @@ void AudyoRackAudioProcessor::refreshParameterPointers()
         parameterPointers[i] = apvts.getRawParameterValue (specs[i].id);
 }
 
-drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
+void AudyoRackAudioProcessor::resetCopyBank (int bank)
 {
-    const auto f = [this] (const char* id)
+    if (! juce::isPositiveAndBelow (bank, 24)) return;
+    const auto& specs = drench::allParameters();
+    for (size_t i = 0; i < specs.size(); ++i)
+        copyValues[(size_t) bank][i].store (specs[i].type == drench::ParamType::choice ? (float) specs[i].defaultChoiceIndex : specs[i].defaultRaw);
+}
+
+void AudyoRackAudioProcessor::resetCopyValues()
+{
+    const auto& specs = drench::allParameters();
+    for (auto& bank : copyValues)
     {
-        return rawValueFor (parameterPointers, id);
+        if (bank == nullptr) bank = std::make_unique<std::atomic<float>[]> (specs.size());
+        for (size_t i = 0; i < specs.size(); ++i)
+            bank[i].store (specs[i].type == drench::ParamType::choice ? (float) specs[i].defaultChoiceIndex : specs[i].defaultRaw);
+    }
+}
+
+drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState (int bank, int type) const
+{
+    const auto f = [this, bank, type] (const char* id)
+    {
+        const int index = drench::parameterIndexForRawId (id);
+        if (bank >= 0 && index >= 0)
+        {
+            // Prefix lookup is cached once for each manifest parameter.
+            static const auto owners = []
+            {
+                std::vector<int> result;
+                for (const auto& spec : drench::allParameters())
+                    result.push_back (drench::moduleIds().indexOf (spec.id.upToFirstOccurrenceOf (".", false, false)));
+                return result;
+            }();
+            if (owners[(size_t) index] == type)
+                return copyValues[(size_t) bank][(size_t) index].load (std::memory_order_relaxed);
+        }
+        return index >= 0 && parameterPointers[(size_t) index] != nullptr
+            ? parameterPointers[(size_t) index]->load() : 0.0f;
     };
     const auto b = [&f] (const char* id)
     {
@@ -119,6 +154,11 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.width.monoMaker = f ("width.monoMaker");
     s.width.msBal = f ("width.msBal");
     s.width.pan = f ("width.pan");
+    s.width.imager = b ("width.imager");
+    s.width.msInput = b ("width.msInput");
+    s.width.gain = f ("width.gain");
+    s.width.rotation = f ("width.rotation");
+    s.width.asymmetry = f ("width.asymmetry");
 
     s.underwater.enabled = b ("underwater.enabled");
     s.underwater.depth = f ("underwater.depth");
@@ -149,6 +189,9 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.tapeDrive.focusLow = f ("tapeDrive.focusLow");
     s.tapeDrive.focusHigh = f ("tapeDrive.focusHigh");
 
+    s.glueComp.voxMode = b ("glueComp.voxMode");
+    s.glueComp.gateDb = f ("glueComp.voxGate");
+    s.glueComp.outputDb = f ("glueComp.voxGain");
     s.glueComp.enabled = b ("glueComp.enabled");
     s.glueComp.threshold = f ("glueComp.thresh");
     static constexpr float ratios[3] { 2.0f, 4.0f, 10.0f };
@@ -192,12 +235,146 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.delay.sync = juce::jlimit (0, 4, ci ("delay.sync"));
     s.delay.feedback = f ("delay.feedback");
     s.delay.mix = f ("delay.mix");
+    s.delay.routing = ci ("delay.routing"); s.delay.timing = ci ("delay.timing");
+    s.delay.rightSync = ci ("delay.rightSync"); s.delay.analog = ci ("delay.analog");
+    s.delay.reverseL = b ("delay.reverseL"); s.delay.reverseR = b ("delay.reverseR");
+    s.delay.loFi = b ("delay.loFi"); s.delay.filterLink = b ("delay.filterLink");
+    s.delay.ms = f ("delay.ms"); s.delay.rightMs = f ("delay.rightMs"); s.delay.bpm = f ("delay.bpm");
+    s.delay.output = f ("delay.output"); s.delay.boost = f ("delay.boost");
+    s.delay.highPass = f ("delay.highPass"); s.delay.lowPass = f ("delay.lowPass");
+    s.delay.modDepth = f ("delay.modDepth"); s.delay.modRate = f ("delay.modRate");
     s.reverb.enabled = b ("reverb.enabled");
     s.reverb.type = juce::jlimit (0, 4, ci ("reverb.type"));
     s.reverb.decay = f ("reverb.decay");
     s.reverb.preDelay = f ("reverb.preDelay");
     s.reverb.damping = f ("reverb.damping");
     s.reverb.mix = f ("reverb.mix");
+    s.reverb.vintage = b ("reverb.vintage");
+    s.reverb.vMode = juce::jlimit (0, 21, ci ("reverb.vMode"));
+    s.reverb.color = juce::jlimit (0, 2, ci ("reverb.color"));
+    s.reverb.vDecay = f ("reverb.vDecay");
+    s.reverb.size = f ("reverb.size");
+    s.reverb.attack = f ("reverb.attack");
+    s.reverb.early = f ("reverb.early");
+    s.reverb.late = f ("reverb.late");
+    s.reverb.modRate = f ("reverb.modRate");
+    s.reverb.modDepth = f ("reverb.modDepth");
+    s.reverb.bassMult = f ("reverb.bassMult");
+    s.reverb.bassFreq = f ("reverb.bassFreq");
+    s.reverb.highMult = f ("reverb.highMult");
+    s.reverb.highFreq = f ("reverb.highFreq");
+    s.reverb.lowCut = f ("reverb.lowCut");
+    s.reverb.highCut = f ("reverb.highCut");
+
+    s.rs56.enabled = b ("rs56.enabled");
+    s.rs56.mode = ci ("rs56.mode");
+    s.rs56.monitor = ci ("rs56.monitor");
+    s.rs56.phase = b ("rs56.phase");
+    s.rs56.outA = f ("rs56.outA");
+    s.rs56.outB = f ("rs56.outB");
+    s.rs56.ABassOn = b ("rs56.ABassOn");
+    s.rs56.ABassFreq = ci ("rs56.ABassFreq");
+    s.rs56.ABassShape = ci ("rs56.ABassShape");
+    s.rs56.ABassGain = f ("rs56.ABassGain");
+    s.rs56.ATrebleOn = b ("rs56.ATrebleOn");
+    s.rs56.ATrebleFreq = ci ("rs56.ATrebleFreq");
+    s.rs56.ATrebleShape = ci ("rs56.ATrebleShape");
+    s.rs56.ATrebleGain = f ("rs56.ATrebleGain");
+    s.rs56.ATopOn = b ("rs56.ATopOn");
+    s.rs56.ATopFreq = ci ("rs56.ATopFreq");
+    s.rs56.ATopShape = ci ("rs56.ATopShape");
+    s.rs56.ATopGain = f ("rs56.ATopGain");
+    s.rs56.BBassOn = b ("rs56.BBassOn");
+    s.rs56.BBassFreq = ci ("rs56.BBassFreq");
+    s.rs56.BBassShape = ci ("rs56.BBassShape");
+    s.rs56.BBassGain = f ("rs56.BBassGain");
+    s.rs56.BTrebleOn = b ("rs56.BTrebleOn");
+    s.rs56.BTrebleFreq = ci ("rs56.BTrebleFreq");
+    s.rs56.BTrebleShape = ci ("rs56.BTrebleShape");
+    s.rs56.BTrebleGain = f ("rs56.BTrebleGain");
+    s.rs56.BTopOn = b ("rs56.BTopOn");
+    s.rs56.BTopFreq = ci ("rs56.BTopFreq");
+    s.rs56.BTopShape = ci ("rs56.BTopShape");
+    s.rs56.BTopGain = f ("rs56.BTopGain");
+    s.meq5.enabled = b ("meq5.enabled");
+    s.meq5.eqOn = b ("meq5.eqOn");
+    s.meq5.lowFreq = ci ("meq5.lowFreq");
+    s.meq5.lowBoost = f ("meq5.lowBoost");
+    s.meq5.dipFreq = ci ("meq5.dipFreq");
+    s.meq5.dip = f ("meq5.dip");
+    s.meq5.highFreq = ci ("meq5.highFreq");
+    s.meq5.highBoost = f ("meq5.highBoost");
+    s.meq5.gain = f ("meq5.gain");
+
+    s.claMix.enabled = b ("claMix.enabled");
+    s.claMix.input = f ("claMix.input");
+    s.claMix.bass = f ("claMix.bass");
+    s.claMix.bassOn = b ("claMix.bassOn");
+    s.claMix.treble = f ("claMix.treble");
+    s.claMix.trebleOn = b ("claMix.trebleOn");
+    s.claMix.glue = f ("claMix.glue");
+    s.claMix.glueType = ci ("claMix.glueType");
+    s.claMix.glueOn = b ("claMix.glueOn");
+    s.claMix.drive = f ("claMix.drive");
+    s.claMix.driveOn = b ("claMix.driveOn");
+    s.claMix.output = f ("claMix.output");
+    s.claMix.meter = ci ("claMix.meter");
+    s.claMix.calL = f ("claMix.calL");
+    s.claMix.calR = f ("claMix.calR");
+    s.claMix.link = b ("claMix.link");
+    s.godParticle.enabled = b ("godParticle.enabled");
+    s.godParticle.input = f ("godParticle.input");
+    s.godParticle.output = f ("godParticle.output");
+    s.godParticle.low = f ("godParticle.low");
+    s.godParticle.mid = f ("godParticle.mid");
+    s.godParticle.high = f ("godParticle.high");
+    s.godParticle.eqOn = b ("godParticle.eqOn");
+    s.godParticle.character = f ("godParticle.character");
+    s.godParticle.characterOn = b ("godParticle.characterOn");
+    s.godParticle.limitGain = f ("godParticle.limitGain");
+    s.godParticle.limitOn = b ("godParticle.limitOn");
+    s.drumButter.enabled = b ("drumButter.enabled");
+    s.drumButter.magnitude = f ("drumButter.magnitude");
+    s.drumButter.boom = f ("drumButter.boom");
+    s.drumButter.shack = f ("drumButter.shack");
+    s.drumButter.shift = f ("drumButter.shift");
+    s.drumButter.space = f ("drumButter.space");
+    s.drumButter.comp = f ("drumButter.comp");
+    s.drumButter.sat = f ("drumButter.sat");
+    s.drumButter.more = f ("drumButter.more");
+    s.drumButter.boomThresh = f ("drumButter.boomThresh");
+    s.drumButter.boomPitch = f ("drumButter.boomPitch");
+    s.drumButter.boomDecay = f ("drumButter.boomDecay");
+    s.drumButter.shackThresh = f ("drumButter.shackThresh");
+    s.drumButter.shackDecay = f ("drumButter.shackDecay");
+    s.drumButter.spaceWidth = f ("drumButter.spaceWidth");
+    s.drumButter.preDelay = f ("drumButter.preDelay");
+    s.drumButter.compMode = ci ("drumButter.compMode");
+    s.drumButter.satMode = ci ("drumButter.satMode");
+    s.drumButter.satFlavor = f ("drumButter.satFlavor");
+    s.drumButter.moreMode = ci ("drumButter.moreMode");
+    s.wlm.enabled = b ("wlm.enabled");
+    s.wlm.running = b ("wlm.running");
+    s.wlm.reset = b ("wlm.reset");
+    s.wlm.target = f ("wlm.target");
+    s.wlm.peak = f ("wlm.peak");
+    s.wlm.method = ci ("wlm.method");
+    s.wlm.highPass = b ("wlm.highPass");
+    s.wlm.hpFreq = f ("wlm.hpFreq");
+    s.wlm.lowPass = b ("wlm.lowPass");
+    s.wlm.lpFreq = f ("wlm.lpFreq");
+    s.wavesTune.enabled = b ("wavesTune.enabled");
+    s.wavesTune.correctionOn = b ("wavesTune.correctionOn");
+    s.wavesTune.speed = f ("wavesTune.speed");
+    s.wavesTune.transition = f ("wavesTune.transition");
+    s.wavesTune.amount = f ("wavesTune.amount");
+    s.wavesTune.reference = f ("wavesTune.reference");
+    s.wavesTune.toleranceTime = f ("wavesTune.toleranceTime");
+    s.wavesTune.toleranceCents = f ("wavesTune.toleranceCents");
+    s.wavesTune.vibratoOn = b ("wavesTune.vibratoOn");
+    s.wavesTune.vibratoDepth = f ("wavesTune.vibratoDepth");
+    s.wavesTune.root = ci ("wavesTune.root");
+    s.wavesTune.scale = ci ("wavesTune.scale");
 
     s.input.enabled = b ("input.enabled");
     s.input.gainDb = f ("input.gain");
@@ -234,11 +411,44 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.eq.lp.on = b ("eq.lpOn");
     s.eq.lp.freq = f ("eq.lpFreq");
     s.eq.lp.slopeDbPerOct = eqSlope ("eq.lpSlope");
+    static const auto extraIds = []
+    {
+        std::array<std::array<juce::String, 6>, drench::EqParams::extraBandCount> ids;
+        constexpr const char* suffixes[] { "On", "Freq", "Gain", "Q", "Range", "Threshold" };
+        for (size_t i = 0; i < ids.size(); ++i)
+            for (size_t j = 0; j < ids[i].size(); ++j)
+                ids[i][j] = "eq.x" + juce::String ((int) i + 1) + suffixes[j];
+        return ids;
+    }();
+    for (size_t i = 0; (bank < 0 || type == 12) && i < extraIds.size(); ++i)
+    {
+        const auto& ids = extraIds[i];
+        auto& band = s.eq.extra[i];
+        band.band.on = b (ids[0].toRawUTF8());
+        band.band.freq = f (ids[1].toRawUTF8());
+        band.band.gainDb = f (ids[2].toRawUTF8());
+        band.band.q = f (ids[3].toRawUTF8());
+        band.rangeDb = f (ids[4].toRawUTF8());
+        band.thresholdDb = f (ids[5].toRawUTF8());
+        // Shape parameters were appended after the original band controls.
+        static const auto shapes = []
+        {
+            std::array<juce::String, drench::EqParams::extraBandCount> result;
+            for (size_t n = 0; n < result.size(); ++n)
+                result[n] = "eq.x" + juce::String ((int) n + 1) + "Shape";
+            return result;
+        }();
+        band.shape = ci (shapes[i].toRawUTF8());
+    }
     s.eq.target = f ("eq.target");
     s.eq.focusEnabled = b ("eq.focusEnabled");
     s.eq.focusLow = f ("eq.focusLow");
     s.eq.focusHigh = f ("eq.focusHigh");
 
+    s.comp.model = ci ("comp.model");
+    s.comp.ratioMode = ci ("comp.ratioMode");
+    s.comp.inputDb = f ("comp.input");
+    s.comp.autoMakeup = b ("comp.autoMakeup");
     s.comp.enabled = b ("comp.enabled");
     s.comp.thresholdDb = f ("comp.thresh");
     s.comp.ratio = f ("comp.ratio");
@@ -255,6 +465,8 @@ drench::DrenchParamState AudyoRackAudioProcessor::buildParameterState() const
     s.comp.focusLow = f ("comp.focusLow");
     s.comp.focusHigh = f ("comp.focusHigh");
 
+    s.gate.noiseReduction = ci ("gate.mode") == 0;
+    s.gate.reduction = f ("gate.reduction");
     s.gate.useSidechain = b ("gate.useSc");
     s.gate.enabled = b ("gate.enabled");
     s.gate.thresholdDb = f ("gate.thresh");
@@ -409,6 +621,11 @@ void AudyoRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     hostPlaying.store (transport.isPlaying);
 
     engine.setParameters (buildParameterState());
+    for (int bank = 0; bank < 24; ++bank)
+    {
+        const int type = engine.getCopyType (bank);
+        if (type >= 0) engine.setCopyParameters (bank, buildParameterState (bank, type));
+    }
 
     auto mainBuffer = getBusBuffer (buffer, true, 0);
     const bool hasSc = getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
@@ -549,6 +766,20 @@ void AudyoRackAudioProcessor::setUiStateJSON (const juce::String& json)
 
 juce::var AudyoRackAudioProcessor::getParameterValueForUI (juce::StringRef id) const
 {
+    const auto text = juce::String (id);
+    const int tilde = text.indexOfChar ('~'), dot = text.indexOfChar ('.');
+    if (tilde >= 0 && dot > tilde)
+    {
+        const int bank = text.substring (tilde + 1, dot).getIntValue() - 1;
+        const auto original = text.substring (0, tilde) + text.substring (dot);
+        const auto* spec = drench::findParameter (original);
+        const int index = drench::parameterIndexForId (original);
+        if (! juce::isPositiveAndBelow (bank, 24) || spec == nullptr || index < 0) return {};
+        const float raw = copyValues[(size_t) bank][(size_t) index].load();
+        if (spec->type == drench::ParamType::boolValue) return juce::var (raw >= 0.5f);
+        if (spec->type == drench::ParamType::choice) return drench::choiceRawForIndex (*spec, juce::roundToInt (raw));
+        return juce::var ((double) raw);
+    }
     const auto spec = drench::findParameter (id);
     if (spec == nullptr)
         return {};
@@ -577,6 +808,29 @@ juce::var AudyoRackAudioProcessor::getParameterValueForUI (juce::StringRef id) c
 
 void AudyoRackAudioProcessor::setParameterFromUI (juce::StringRef id, const juce::var& value)
 {
+    const auto text = juce::String (id);
+    const int tilde = text.indexOfChar ('~'), dot = text.indexOfChar ('.');
+    if (tilde >= 0 && dot > tilde)
+    {
+        const int bank = text.substring (tilde + 1, dot).getIntValue() - 1;
+        const auto original = text.substring (0, tilde) + text.substring (dot);
+        const auto* spec = drench::findParameter (original);
+        const int index = drench::parameterIndexForId (original);
+        if (! juce::isPositiveAndBelow (bank, 24) || spec == nullptr || index < 0) return;
+        float raw = 0.0f;
+        if (spec->type == drench::ParamType::choice)
+        {
+            const int choice = drench::choiceIndexForRaw (*spec, value);
+            if (choice < 0) return;
+            raw = (float) choice;
+        }
+        else if (spec->type == drench::ParamType::boolValue)
+            raw = (bool) value ? 1.0f : 0.0f;
+        else
+            raw = juce::jlimit (spec->minValue, spec->maxValue, (float) (double) value);
+        copyValues[(size_t) bank][(size_t) index].store (raw, std::memory_order_relaxed);
+        return;
+    }
     const auto spec = drench::findParameter (id);
     auto* parameter = apvts.getParameter (id);
     if (spec == nullptr || parameter == nullptr)
@@ -614,6 +868,17 @@ void AudyoRackAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     wrapper.setProperty ("version", 2, nullptr);
     wrapper.setProperty ("uiState", getUiStateJSON(), nullptr);
     wrapper.appendChild (apvts.copyState(), nullptr);
+    juce::ValueTree copies ("RACK_COPIES");
+    for (int bank = 0; bank < 24; ++bank)
+    {
+        juce::ValueTree item ("BANK");
+        item.setProperty ("index", bank, nullptr);
+        const auto& specs = drench::allParameters();
+        for (size_t i = 0; i < specs.size(); ++i)
+            item.setProperty (juce::Identifier ("p" + juce::String ((int) i)), copyValues[(size_t) bank][i].load(), nullptr);
+        copies.appendChild (item, nullptr);
+    }
+    wrapper.appendChild (copies, nullptr);
 
     if (auto xml = wrapper.createXml())
         copyXmlToBinary (*xml, destData);
@@ -632,8 +897,50 @@ void AudyoRackAudioProcessor::setStateInformation (const void* data, int sizeInB
     if (tree.hasType ("DRENCH_STATE"))
     {
         if (const auto params = tree.getChildWithName ("PARAMETERS"); params.isValid())
+        {
+            const bool oldGate = ! params.getChildWithProperty ("id", "gate.mode").isValid();
+            const bool oldWidth = ! params.getChildWithProperty ("id", "width.imager").isValid();
+            const bool oldGlue = ! params.getChildWithProperty ("id", "glueComp.voxMode").isValid();
+            const bool oldReverb = ! params.getChildWithProperty ("id", "reverb.vintage").isValid();
             apvts.replaceState (params);
+            if (oldGate)
+                if (auto* mode = apvts.getParameter ("gate.mode"))
+                    mode->setValueNotifyingHost (1.0f);
+            if (oldReverb)
+                if (auto* mode = apvts.getParameter ("reverb.vintage"))
+                    mode->setValueNotifyingHost (0.0f);
+            if (oldWidth)
+                if (auto* mode = apvts.getParameter ("width.imager"))
+                    mode->setValueNotifyingHost (0.0f);
+            if (oldGlue)
+                if (auto* mode = apvts.getParameter ("glueComp.voxMode"))
+                    mode->setValueNotifyingHost (0.0f);
+        }
 
+        resetCopyValues();
+        const auto copies = tree.getChildWithName ("RACK_COPIES");
+        for (const auto& item : copies)
+        {
+            const int bank = (int) item.getProperty ("index", -1);
+            if (! juce::isPositiveAndBelow (bank, 24)) continue;
+            const int gateModeIndex = drench::parameterIndexForRawId ("gate.mode");
+            if (gateModeIndex >= 0 && ! item.hasProperty (juce::Identifier ("p" + juce::String (gateModeIndex))))
+                copyValues[(size_t) bank][(size_t) gateModeIndex].store (1.0f);
+            const int reverbModeIndex = drench::parameterIndexForRawId ("reverb.vintage");
+            if (reverbModeIndex >= 0 && ! item.hasProperty (juce::Identifier ("p" + juce::String (reverbModeIndex))))
+                copyValues[(size_t) bank][(size_t) reverbModeIndex].store (0.0f);
+            const int widthModeIndex = drench::parameterIndexForRawId ("width.imager");
+            if (widthModeIndex >= 0 && ! item.hasProperty (juce::Identifier ("p" + juce::String (widthModeIndex))))
+                copyValues[(size_t) bank][(size_t) widthModeIndex].store (0.0f);
+            const int voxModeIndex = drench::parameterIndexForRawId ("glueComp.voxMode");
+            if (voxModeIndex >= 0 && ! item.hasProperty (juce::Identifier ("p" + juce::String (voxModeIndex))))
+                copyValues[(size_t) bank][(size_t) voxModeIndex].store (0.0f);
+            for (size_t i = 0; i < drench::allParameters().size(); ++i)
+            {
+                const juce::Identifier key ("p" + juce::String ((int) i));
+                if (item.hasProperty (key)) copyValues[(size_t) bank][i].store ((float) item.getProperty (key));
+            }
+        }
         const auto ui = tree.getProperty ("uiState").toString();
         if (ui.isNotEmpty())
             setUiStateJSON (ui);

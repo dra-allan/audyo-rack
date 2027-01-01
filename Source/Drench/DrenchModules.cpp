@@ -293,33 +293,83 @@ void DelayModule::prepare (double sampleRate, int maximumBlockSize)
     rate = sampleRate > 0 ? sampleRate : 48000.0;
     for (auto& line : lines) line.prepare ((int) (rate * 4.1));
     prepareSmoother (delayTime, rate, (float) (rate * 0.5));
+    prepareSmoother (rightTime, rate, (float) (rate * 0.5));
     prepareSmoother (feedback, rate, 0.35f);
     prepareSmoother (wet, rate, 0.25f);
+    prepareSmoother (outputGain, rate, 1.0f);
     reset();
 }
 
 void DelayModule::reset()
 {
     for (auto& line : lines) line.reset();
+    hpState.fill (0); lpState.fill (0); held.fill (0);
+    phase = 0; holdPhase = 1;
 }
 
 void DelayModule::process (juce::AudioBuffer<float>& buffer, const DelayParams& p, const TransportState& t)
 {
     const int channels = juce::jmin (2, buffer.getNumChannels());
     if (channels == 0) return;
-    delayTime.setTargetValue ((float) rate * juce::jlimit (0.01f, 4.0f, 60.0f / safeBpm (t.bpm) * syncMultiplier (p.sync)));
-    feedback.setTargetValue (juce::jlimit (0.0f, 0.9f, p.feedback * 0.01f));
+    const float bpm = p.timing == 1 ? juce::jlimit (30.0f, 300.0f, p.bpm) : safeBpm (t.bpm);
+    const float secondsL = p.timing == 2 ? p.ms * 0.001f : 60.0f / bpm * syncMultiplier (p.sync);
+    const float secondsR = p.routing == 2
+        ? (p.timing == 2 ? p.rightMs * 0.001f : 60.0f / bpm * syncMultiplier (p.rightSync))
+        : secondsL;
+    delayTime.setTargetValue ((float) rate * juce::jlimit (0.001f, 3.9f, secondsL));
+    rightTime.setTargetValue ((float) rate * juce::jlimit (0.001f, 3.9f, secondsR));
+    feedback.setTargetValue (juce::jlimit (0.0f, 2.0f, (p.feedback + p.boost) * 0.01f));
     wet.setTargetValue (clamp01 (p.mix * 0.01f));
+    outputGain.setTargetValue (juce::Decibels::decibelsToGain (p.output));
+    const float hpA = p.highPass > 0 ? std::exp (-2.0f * pi * juce::jmin (p.highPass, (float) rate * 0.45f) / (float) rate) : 0.0f;
+    const float lpA = p.lowPass < 19999 ? std::exp (-2.0f * pi * juce::jmin (p.lowPass, (float) rate * 0.45f) / (float) rate) : 0.0f;
+    const float depth = juce::jlimit (0.0f, 20.0f, p.modDepth) * 0.001f * (float) rate;
     auto* l = buffer.getWritePointer (0);
     auto* r = channels > 1 ? buffer.getWritePointer (1) : l;
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
-        const auto d = delayTime.getNextValue(), f = feedback.getNextValue(), m = wet.getNextValue();
-        const auto dl = lines[0].read (d), dr = lines[1].read (d);
-        const auto il = l[i], ir = r[i];
-        lines[0].push (il + dl * f); lines[1].push (ir + dr * f);
-        l[i] = il * (1.0f - m) + dl * m;
-        if (channels > 1) r[i] = ir * (1.0f - m) + dr * m;
+        const float dlTime = delayTime.getNextValue(), drTime = rightTime.getNextValue();
+        const float f = feedback.getNextValue(), m = wet.getNextValue(), g = outputGain.getNextValue();
+        const float modulation = depth * (float) std::sin (phase);
+        phase += 2.0 * juce::MathConstants<double>::pi * p.modRate / rate;
+        if (phase >= 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+        float dl = lines[0].read (juce::jmax (1.0f, dlTime + modulation));
+        float dr = lines[1].read (juce::jmax (1.0f, drTime - modulation));
+        const float il = l[i], ir = r[i];
+        const float inputL = p.routing == 1 ? (il + ir) * 0.5f : il;
+        const float inputR = p.routing == 1 ? 0.0f : ir;
+        float feedL = inputL + (p.routing == 1 ? dr : dl) * f * (p.reverseL ? -1.0f : 1.0f);
+        float feedR = inputR + (p.routing == 1 ? dl : dr) * f * (p.reverseR ? -1.0f : 1.0f);
+        float feed[2] { feedL, feedR };
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            hpState[(size_t) ch] = (1.0f - hpA) * feed[ch] + hpA * hpState[(size_t) ch];
+            float v = hpA > 0 ? feed[ch] - hpState[(size_t) ch] : feed[ch];
+            lpState[(size_t) ch] = (1.0f - lpA) * v + lpA * lpState[(size_t) ch];
+            v = lpState[(size_t) ch];
+            if (p.analog > 0 || f > 1.0f)
+            {
+                const float drive = 1.0f + 0.35f * (float) p.analog;
+                v = std::tanh (v * drive) / drive;
+            }
+            feed[ch] = v;
+        }
+        if (p.loFi)
+        {
+            holdPhase += 12000.0 / rate;
+            if (holdPhase >= 1.0)
+            {
+                holdPhase -= std::floor (holdPhase);
+                for (int ch = 0; ch < 2; ++ch)
+                    held[(size_t) ch] = std::round (feed[ch] * 256.0f) / 256.0f;
+            }
+            feed[0] = held[0]; feed[1] = held[1];
+        }
+        lines[0].push (feed[0]); lines[1].push (feed[1]);
+        if (p.reverseL) dl = -dl;
+        if (p.reverseR) dr = -dr;
+        l[i] = (il * (1.0f - m) + dl * m) * g;
+        if (channels > 1) r[i] = (ir * (1.0f - m) + dr * m) * g;
     }
 }
 
@@ -342,7 +392,17 @@ void ReverbModule::process (juce::AudioBuffer<float>& buffer, const ReverbParams
     scratch.copyFrom (0, 0, buffer, 0, 0, n);
     scratch.copyFrom (1, 0, buffer, channels > 1 ? 1 : 0, 0, n);
     juce::AudioBuffer<float> view (scratch.getArrayOfWritePointers(), 2, n);
-    tank.process (view, p.decay, p.preDelay, p.type == 3, clamp01 (p.damping * 0.01f));
+    if (p.vintage)
+    {
+        dsp::ReverbTank::VintageSettings v;
+        v.mode = p.vMode; v.color = p.color; v.size = p.size; v.attack = p.attack;
+        v.early = p.early; v.late = p.late; v.modRate = p.modRate; v.modDepth = p.modDepth;
+        v.bassMult = p.bassMult; v.bassFreq = p.bassFreq;
+        v.highMult = p.highMult; v.highFreq = p.highFreq; v.lowCut = p.lowCut; v.highCut = p.highCut;
+        tank.processVintage (view, p.vDecay, p.preDelay, v);
+    }
+    else
+        tank.process (view, p.decay, p.preDelay, p.type == 3, clamp01 (p.damping * 0.01f));
     wet.setTargetValue (clamp01 (p.mix * 0.01f));
     for (int i = 0; i < n; ++i)
     {
@@ -393,6 +453,35 @@ void WidthModule::process (juce::AudioBuffer<float>& buffer, const WidthParams& 
     float* right = numChannels > 1 ? buffer.getWritePointer (1) : left;
 
     const auto widthScale = juce::jlimit (0.0f, 2.0f, params.width * 0.01f);
+    if (params.imager)
+    {
+        const float gain = juce::Decibels::decibelsToGain (params.gain);
+        const float rotation = juce::jlimit (-1.0f, 1.0f, params.rotation / 45.0f);
+        const float a = std::abs (rotation) * juce::MathConstants<float>::halfPi;
+        const float direct = std::cos (a), cross = std::sin (a);
+        const float asymmetry = juce::jlimit (-1.0f, 1.0f, params.asymmetry * 0.01f);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float l = left[i], r = right[i];
+            if (params.msInput)
+            {
+                const float m = l, s = r;
+                l = (m + s) * juce::MathConstants<float>::sqrt2 * 0.5f;
+                r = (m - s) * juce::MathConstants<float>::sqrt2 * 0.5f;
+            }
+            const float mid = (l + r) * 0.5f;
+            const float side = (l - r) * 0.5f * widthScale;
+            // Asymmetry shifts the side component toward one channel.
+            const float shiftedMid = mid + asymmetry * side;
+            l = shiftedMid + side;
+            r = shiftedMid - side;
+            if (rotation > 0.0f) { r += l * cross; l *= direct; }
+            else if (rotation < 0.0f) { l += r * cross; r *= direct; }
+            left[i] = l * gain;
+            if (numChannels > 1) right[i] = r * gain;
+        }
+        return;
+    }
     const auto balance = juce::jlimit (-1.0f, 1.0f, params.msBal * 0.01f);
     const auto pan = juce::jlimit (-1.0f, 1.0f, params.pan * 0.01f);
     const auto panPosition = (pan + 1.0f) * 0.5f;
@@ -694,6 +783,7 @@ void GlueCompModule::prepare (double sampleRate, int maximumBlockSize)
 void GlueCompModule::reset()
 {
     envelopeDb = -100.0f;
+    gateGain = compGain = limitGain = 1.0f;
 }
 
 void GlueCompModule::process (juce::AudioBuffer<float>& buffer, const GlueCompParams& params)
@@ -702,6 +792,54 @@ void GlueCompModule::process (juce::AudioBuffer<float>& buffer, const GlueCompPa
     const int numSamples = buffer.getNumSamples();
     if (numChannels == 0)
         return;
+
+    if (params.voxMode)
+    {
+        // Vocal dynamics: soft expansion, linked soft-knee compression and a
+        // zero-latency output ceiling. This is an independent approximation.
+        const auto coefficient = [this] (double seconds)
+        {
+            return (float) std::exp (-1.0 / (seconds * currentSampleRate));
+        };
+        const float detectorAttack = coefficient (0.001), detectorRelease = coefficient (0.080);
+        const float gateOpen = coefficient (0.002), gateClose = coefficient (0.080);
+        const float compAttack = coefficient (0.003), compRelease = coefficient (0.090);
+        const float limitRelease = coefficient (0.050);
+        const float amount = juce::jlimit (0.0f, 1.0f, -params.threshold / 40.0f);
+        const float ratio = 1.0f + 4.0f * amount;
+        const float makeup = -params.threshold * 0.5f + params.outputDb;
+        float* left = buffer.getWritePointer (0);
+        float* right = numChannels > 1 ? buffer.getWritePointer (1) : left;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float peak = juce::jmax (std::abs (left[i]), std::abs (right[i]));
+            const float db = peak > 1.0e-6f ? 20.0f * std::log10 (peak) : -120.0f;
+            const float dc = db > envelopeDb ? detectorAttack : detectorRelease;
+            envelopeDb = db + dc * (envelopeDb - db);
+            // A soft transition around the gate threshold avoids hard switching.
+            const float gateReduction = params.gateDb <= -79.9f ? 0.0f
+                : juce::jlimit (0.0f, 48.0f, (params.gateDb - envelopeDb + 3.0f) * 0.7f);
+            const float gateTarget = dsp::dbToGain (-gateReduction);
+            const float gc = gateTarget > gateGain ? gateOpen : gateClose;
+            gateGain = gateTarget + gc * (gateGain - gateTarget);
+            const float over = envelopeDb - params.threshold;
+            constexpr float knee = 6.0f;
+            const float x = juce::jlimit (0.0f, knee, over + knee * 0.5f);
+            const float reduction = (1.0f - 1.0f / ratio)
+                * (x * x / (2.0f * knee) + juce::jmax (0.0f, over - knee * 0.5f));
+            const float compTarget = dsp::dbToGain (-reduction);
+            const float cc = compTarget < compGain ? compAttack : compRelease;
+            compGain = compTarget + cc * (compGain - compTarget);
+            const float gain = gateGain * compGain * dsp::dbToGain (makeup);
+            const float outPeak = peak * gain;
+            const float limitTarget = outPeak > 1.0f ? 1.0f / outPeak : 1.0f;
+            limitGain = limitTarget < limitGain ? limitTarget
+                : limitTarget + limitRelease * (limitGain - limitTarget);
+            left[i] *= gain * limitGain;
+            if (numChannels > 1) right[i] *= gain * limitGain;
+        }
+        return;
+    }
 
     const auto attackSeconds = juce::jmax (0.0001, params.attack * 0.001);
     const auto releaseSeconds = juce::jmax (0.001, params.release * 0.001);

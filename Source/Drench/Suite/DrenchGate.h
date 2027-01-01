@@ -26,12 +26,27 @@ public:
         currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
         detectorDecay = (float) std::exp (-1.0 / (0.005 * currentSampleRate));
         lastHpf = -1.0f;
+        for (size_t i = 0; i < audioSplit.size(); ++i)
+        {
+            const double hz = juce::jmin (currentSampleRate * 0.45, crossoverHz[i]);
+            audioSplit[i].setLowPass (currentSampleRate, hz);
+            detectorSplit[i].setLowPass (currentSampleRate, hz);
+        }
+        powerCoef = (float) std::exp (-1.0 / (currentSampleRate * 0.015));
+        noiseDown = (float) std::exp (-1.0 / (currentSampleRate * 0.15));
+        noiseUp = (float) std::exp (-1.0 / (currentSampleRate * 1.5));
+        openCoef = (float) std::exp (-1.0 / (currentSampleRate * 0.005));
+        closeCoef = (float) std::exp (-1.0 / (currentSampleRate * 0.09));
         reset();
     }
 
     void reset()
     {
         scHpf.reset();
+        for (auto& f : audioSplit) f.reset();
+        for (auto& f : detectorSplit) f.reset();
+        bandPower.fill (0); noisePower.fill (0); bandGain.fill (1);
+        learned.fill (false); noiseModeActive = false;
         detector = 0.0f;
         gain = 1.0f;
         holdCounter = 0;
@@ -48,6 +63,14 @@ public:
 
         if (numChannels == 0 || numSamples == 0)
             return;
+
+        if (params.noiseReduction)
+        {
+            if (! noiseModeActive) { reset(); noiseModeActive = true; }
+            processNoise (buffer, params, sidechain);
+            return;
+        }
+        if (noiseModeActive) reset();
 
         float* data[2] { buffer.getWritePointer (0),
                          numChannels > 1 ? buffer.getWritePointer (1) : nullptr };
@@ -120,6 +143,75 @@ public:
     }
 
 private:
+    // Complementary low-pass differences sum back to the original signal.
+    // A slowly rising noise estimate follows stationary material in each band.
+    void processNoise (juce::AudioBuffer<float>& buffer, const GateParams& p,
+                       const juce::AudioBuffer<float>* sidechain)
+    {
+        const int channels = juce::jmin (2, buffer.getNumChannels());
+        const bool external = p.useSidechain && sidechain != nullptr
+            && sidechain->getNumChannels() > 0 && sidechain->getNumSamples() >= buffer.getNumSamples();
+        const float amount = juce::jlimit (0.0f, 1.0f, p.reduction * 0.01f);
+        float inputEnergy = 0, outputEnergy = 0;
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            float audio[2][bandCount] {}, detect[2][bandCount] {};
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                const float x = buffer.getSample (ch, i);
+                const float d = external ? sidechain->getSample (juce::jmin (ch, sidechain->getNumChannels() - 1), i) : x;
+                float prev = 0, prevD = 0;
+                for (size_t k = 0; k < audioSplit.size(); ++k)
+                {
+                    const float lo = audioSplit[k].process (ch, x);
+                    const float ld = detectorSplit[k].process (ch, d);
+                    audio[ch][k] = lo - prev; detect[ch][k] = ld - prevD;
+                    prev = lo; prevD = ld;
+                }
+                audio[ch][bandCount - 1] = x - prev;
+                detect[ch][bandCount - 1] = d - prevD;
+            }
+            for (size_t k = 0; k < bandCount; ++k)
+            {
+                float power = 0;
+                for (int ch = 0; ch < channels; ++ch) power += detect[ch][k] * detect[ch][k];
+                power /= (float) channels;
+                bandPower[k] = power + powerCoef * (bandPower[k] - power);
+                if (! learned[k] && bandPower[k] > 1.0e-12f)
+                {
+                    noisePower[k] = bandPower[k]; learned[k] = true;
+                }
+                const float c = bandPower[k] < noisePower[k] ? noiseDown : noiseUp;
+                noisePower[k] = bandPower[k] + c * (noisePower[k] - bandPower[k]);
+                const float snr = noisePower[k] / juce::jmax (1.0e-12f, bandPower[k]);
+                const float wiener = std::sqrt (juce::jmax (0.01f, 1.0f - 2.0f * snr));
+                const float target = 1.0f - amount * (1.0f - wiener);
+                const float g = target > bandGain[k] ? openCoef : closeCoef;
+                bandGain[k] = target + g * (bandGain[k] - target);
+            }
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                float y = 0;
+                for (size_t k = 0; k < bandCount; ++k) y += audio[ch][k] * bandGain[k];
+                const float x = buffer.getSample (ch, i);
+                inputEnergy += x * x;
+                if (amount == 0) y = x;
+                outputEnergy += y * y;
+                buffer.setSample (ch, i, y);
+            }
+        }
+        gainReductionDb.store (juce::jmax (0.0f, 10.0f * std::log10 (
+            (inputEnergy + 1.0e-12f) / (outputEnergy + 1.0e-12f))));
+    }
+
+    static constexpr size_t bandCount = 12;
+    inline static constexpr std::array<double, bandCount - 1> crossoverHz
+        { 70, 120, 200, 330, 550, 900, 1500, 2500, 4200, 7000, 11500 };
+    std::array<dsp::Biquad, bandCount - 1> audioSplit, detectorSplit;
+    std::array<float, bandCount> bandPower {}, noisePower {}, bandGain {};
+    std::array<bool, bandCount> learned {};
+    float powerCoef = 0, noiseDown = 0, noiseUp = 0, openCoef = 0, closeCoef = 0;
+    bool noiseModeActive = false;
     dsp::Biquad scHpf;
     std::atomic<float> gainReductionDb { 0.0f };
     double currentSampleRate = 48000.0;

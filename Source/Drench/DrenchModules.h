@@ -60,6 +60,10 @@ struct DelayParams
     bool enabled = true;
     int sync = 2;
     float feedback = 35.0f, mix = 25.0f;
+    int routing = 0, timing = 0, rightSync = 2, analog = 0;
+    bool reverseL = false, reverseR = false, loFi = false, filterLink = false;
+    float ms = 500, rightMs = 375, bpm = 120, output = 0, boost = 0;
+    float highPass = 0, lowPass = 20000, modDepth = 0, modRate = 0.5f;
 };
 
 struct ReverbParams
@@ -67,6 +71,11 @@ struct ReverbParams
     bool enabled = true;
     int type = 0;
     float decay = 2.4f, preDelay = 24.0f, mix = 25.0f, damping = 35.0f;
+    bool vintage = true;
+    int vMode = 0, color = 1;
+    float vDecay = 2.4f, size = 100, attack = 50, early = 70, late = 75;
+    float modRate = 0.7f, modDepth = 30, bassMult = 1.2f, bassFreq = 350;
+    float highMult = 0.7f, highFreq = 5000, lowCut = 20, highCut = 20000;
 };
 
 struct WidthParams
@@ -76,6 +85,8 @@ struct WidthParams
     float monoMaker = 110.0f;
     float msBal = 0.0f;
     float pan = 0.0f;
+    bool imager = true, msInput = false;
+    float gain = 0.0f, rotation = 0.0f, asymmetry = 0.0f;
 };
 
 struct UnderwaterParams
@@ -116,6 +127,9 @@ struct TapeDriveParams
 
 struct GlueCompParams
 {
+    bool voxMode = true;
+    float gateDb = -80.0f;
+    float outputDb = 0.0f;
     bool enabled = true;
     float threshold = -18.0f;
     float ratio = 4.0f;
@@ -159,6 +173,142 @@ struct AutoPanParams
     int wave = 0;
 };
 
+struct Rs56Params
+{
+    bool enabled = true;
+    int mode = 0;
+    int monitor = 2;
+    bool phase = false;
+    float outA = 0.0f;
+    float outB = 0.0f;
+    bool ABassOn = true;
+    int ABassFreq = 1;
+    int ABassShape = 0;
+    float ABassGain = 0.0f;
+    bool ATrebleOn = true;
+    int ATrebleFreq = 2;
+    int ATrebleShape = 2;
+    float ATrebleGain = 0.0f;
+    bool ATopOn = true;
+    int ATopFreq = 0;
+    int ATopShape = 5;
+    float ATopGain = 0.0f;
+    bool BBassOn = true;
+    int BBassFreq = 1;
+    int BBassShape = 0;
+    float BBassGain = 0.0f;
+    bool BTrebleOn = true;
+    int BTrebleFreq = 2;
+    int BTrebleShape = 2;
+    float BTrebleGain = 0.0f;
+    bool BTopOn = true;
+    int BTopFreq = 0;
+    int BTopShape = 5;
+    float BTopGain = 0.0f;
+};
+
+struct Meq5Params
+{
+    bool enabled = true;
+    bool eqOn = true;
+    int lowFreq = 0;
+    float lowBoost = 0.0f;
+    int dipFreq = 0;
+    float dip = 0.0f;
+    int highFreq = 0;
+    float highBoost = 0.0f;
+    float gain = 0.0f;
+};
+
+struct ClaMixParams
+{
+    bool enabled = true;
+    float input = 0.0f;
+    float bass = 0.0f;
+    bool bassOn = true;
+    float treble = 0.0f;
+    bool trebleOn = true;
+    float glue = 0.0f;
+    int glueType = 0;
+    bool glueOn = true;
+    float drive = 0.0f;
+    bool driveOn = true;
+    float output = 0.0f;
+    int meter = 1;
+    float calL = -18.0f;
+    float calR = -18.0f;
+    bool link = false;
+};
+
+struct GodParticleParams
+{
+    bool enabled = true;
+    float input = 0.0f;
+    float output = 0.0f;
+    float low = 0.0f;
+    float mid = 0.0f;
+    float high = 0.0f;
+    bool eqOn = true;
+    float character = 50.0f;
+    bool characterOn = true;
+    float limitGain = 0.0f;
+    bool limitOn = true;
+};
+
+struct DrumButterParams
+{
+    bool enabled = true;
+    float magnitude = 100.0f;
+    float boom = 66.858f;
+    float shack = 25.0f;
+    float shift = 0.0f;
+    float space = 13.805f;
+    float comp = 69.025f;
+    float sat = 14.08f;
+    float more = 16.484f;
+    float boomThresh = 20.0f;
+    float boomPitch = 55.0f;
+    float boomDecay = 180.0f;
+    float shackThresh = 60.0f;
+    float shackDecay = 120.0f;
+    float spaceWidth = 90.0f;
+    float preDelay = 14.0f;
+    int compMode = 0;
+    int satMode = 2;
+    float satFlavor = 50.0f;
+    int moreMode = 1;
+};
+
+struct WlmParams
+{
+    bool enabled = true;
+    bool running = true;
+    bool reset = false;
+    float target = -23.0f;
+    float peak = -1.0f;
+    int method = 0;
+    bool highPass = false;
+    float hpFreq = 80.0f;
+    bool lowPass = false;
+    float lpFreq = 18000.0f;
+};
+
+struct WavesTuneParams
+{
+    bool enabled = true;
+    bool correctionOn = true;
+    float speed = 20.0f;
+    float transition = 60.0f;
+    float amount = 100.0f;
+    float reference = 440.0f;
+    float toleranceTime = 0.0f;
+    float toleranceCents = 0.0f;
+    bool vibratoOn = false;
+    float vibratoDepth = 50.0f;
+    int root = 0;
+    int scale = 0;
+};
+
 struct DrenchParamState
 {
     bool masterBypass = false;
@@ -176,6 +326,13 @@ struct DrenchParamState
     PumpParams pump;
     LofiDriftParams lofiDrift;
     AutoPanParams autoPan;
+    Rs56Params rs56;
+    Meq5Params meq5;
+    ClaMixParams claMix;
+    GodParticleParams godParticle;
+    DrumButterParams drumButter;
+    WlmParams wlm;
+    WavesTuneParams wavesTune;
     InputParams input;
     EqParams eq;
     CompParams comp;
@@ -196,6 +353,10 @@ struct TransportState
     bool isPlaying = false;
     bool hostPositionValid = false;
 };
+
+#include "Suite/DrenchPassiveEq.h"
+
+#include "Suite/DrenchBonus.h"
 
 //==============================================================================
 class ToneModule
@@ -259,8 +420,9 @@ public:
     void process (juce::AudioBuffer<float>&, const DelayParams&, const TransportState&);
 private:
     std::array<dsp::DelayLine, 2> lines;
-    juce::SmoothedValue<float> delayTime, feedback, wet;
-    double rate = 48000.0;
+    juce::SmoothedValue<float> delayTime, rightTime, feedback, wet, outputGain;
+    std::array<float, 2> hpState {}, lpState {}, held {};
+    double rate = 48000.0, phase = 0.0, holdPhase = 1.0;
 };
 
 class ReverbModule
@@ -357,9 +519,10 @@ public:
 private:
     double currentSampleRate = 48000.0;
     float envelopeDb = -100.0f;
+    float gateGain = 1.0f, compGain = 1.0f, limitGain = 1.0f;
 };
 
-//==============================================================================
+ //==============================================================================
 class PumpModule
 {
 public:

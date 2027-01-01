@@ -116,6 +116,7 @@ void disableAll (drench::DrenchParamState& state)
     state.input.enabled = false;
     state.eq.enabled = false;
     state.comp.enabled = false;
+    state.comp.model = 0; // Generic compressor tests use the clean circuit.
     state.gate.enabled = false;
     state.transient.enabled = false;
     state.deEsser.enabled = false;
@@ -140,7 +141,7 @@ drench::TransportState makeTransport (double ppq = 0.0, bool playing = true, boo
 void testParameterManifest()
 {
     const auto& specs = drench::allParameters();
-    check ((int) specs.size() == 220, "manifest has 220 parameters");
+    check ((int) specs.size() == 501, "manifest has 501 parameters");
 
     std::set<juce::String> ids;
     for (const auto& spec : specs)
@@ -151,8 +152,8 @@ void testParameterManifest()
     }
 
     AudyoRackAudioProcessor processor;
-    check (processor.getParameters().size() == 220, "APVTS has 220 parameters");
-    check (drench::moduleIds().size() == 24, "manifest has 24 module ids");
+    check (processor.getParameters().size() == 501, "APVTS has 501 parameters");
+    check (drench::moduleIds().size() == 31, "manifest has 31 module ids");
     check (drench::parameterIndexForId ("input.enabled") == 63, "suite parameters append at index 63");
     check (drench::parameterIndexForId ("deEsser.mix") == 118, "suite ends at index 118");
     check (drench::parameterIndexForId ("master.magnitude") == 119, "master.magnitude appends at index 119");
@@ -273,11 +274,17 @@ void testParameterManifest()
     mapped.setParameterFromUI ("eq.hpSlope", juce::var (36.0));
     mapped.setParameterFromUI ("eq.lsGain", juce::var (3.5));
     mapped.setParameterFromUI ("eq.b1Q", juce::var (2.0));
+    mapped.setParameterFromUI ("eq.x18On", juce::var (true));
+    mapped.setParameterFromUI ("eq.x18Freq", juce::var (4500.0));
+    mapped.setParameterFromUI ("eq.x18Range", juce::var (-6.0));
+    mapped.setParameterFromUI ("eq.x18Shape", juce::var ("NOTCH"));
     mapped.setParameterFromUI ("comp.thresh", juce::var (-24.0));
     mapped.setParameterFromUI ("comp.ratio", juce::var (8.0));
     mapped.setParameterFromUI ("comp.knee", juce::var (4.0));
     mapped.setParameterFromUI ("comp.detect", juce::var ("RMS"));
     mapped.setParameterFromUI ("comp.makeup", juce::var (2.0));
+    mapped.setParameterFromUI ("gate.mode", juce::var ("NOISE"));
+    mapped.setParameterFromUI ("gate.reduction", juce::var (82.0));
     mapped.setParameterFromUI ("gate.hold", juce::var (80.0));
     mapped.setParameterFromUI ("gate.range", juce::var (-40.0));
     mapped.setParameterFromUI ("transient.attack", juce::var (40.0));
@@ -307,9 +314,15 @@ void testParameterManifest()
     check (mappedState.eq.hp.on && mappedState.eq.hp.slopeDbPerOct == 36, "eq.hp choice maps to engine state");
     checkClose (mappedState.eq.lowShelf.gainDb, 3.5, 0.001, "eq.lsGain maps to engine state");
     checkClose (mappedState.eq.bell1.q, 2.0, 0.001, "eq.b1Q maps to engine state");
+    check (mappedState.eq.extra[17].shape == 3, "EQ shape maps to engine state");
+    check (mappedState.eq.extra[17].band.on, "last EQ band maps to engine state");
+    checkClose (mappedState.eq.extra[17].band.freq, 4500.0, 0.001, "last EQ band frequency maps");
+    checkClose (mappedState.eq.extra[17].rangeDb, -6.0, 0.001, "last EQ band dynamic range maps");
     checkClose (mappedState.comp.thresholdDb, -24.0, 0.001, "comp.thresh maps to engine state");
     check (mappedState.comp.rmsDetect, "comp.detect RMS maps to engine state");
     checkClose (mappedState.comp.makeupDb, 2.0, 0.001, "comp.makeup maps to engine state");
+    check (mappedState.gate.noiseReduction, "noise mode maps to engine");
+    checkClose (mappedState.gate.reduction, 82.0, 0.001, "noise reduction maps to engine");
     checkClose (mappedState.gate.holdMs, 80.0, 0.001, "gate.hold maps to engine state");
     checkClose (mappedState.gate.rangeDb, -40.0, 0.001, "gate.range maps to engine state");
     checkClose (mappedState.transient.attack, 40.0, 0.001, "transient.attack maps to engine state");
@@ -445,6 +458,61 @@ void testEngineBasics()
         check (maxDiff < 1e-4f, "width 0 collapses stereo to mono");
     }
 
+    // Stereo imager matrix, independent of the legacy crossover.
+    {
+        drench::WidthModule imager;
+        imager.prepare (sr, block);
+        drench::WidthParams p;
+        p.width = 100;
+        auto audio = makeConstant (2, block, 0.4f, -0.2f);
+        imager.process (audio, p);
+        checkClose (audio.getSample (0, 0), 0.4, 1e-5, "imager unity left");
+        checkClose (audio.getSample (1, 0), -0.2, 1e-5, "imager unity right");
+        p.width = 0;
+        audio = makeConstant (2, block, 0.4f, -0.2f);
+        imager.process (audio, p);
+        checkClose (audio.getSample (0, 0), 0.1, 1e-5, "imager mono left");
+        checkClose (audio.getSample (1, 0), 0.1, 1e-5, "imager mono right");
+        p.width = 100; p.gain = 6; p.rotation = 45;
+        audio = makeConstant (2, block, 0.4f, 0.0f);
+        imager.process (audio, p);
+        check (std::abs (audio.getSample (0, 0)) < 1e-5f && audio.getSample (1, 0) > 0.79f,
+               "imager rotation and gain");
+        p.gain = 0; p.rotation = 0; p.msInput = true;
+        audio = makeConstant (2, block, 0.4f, 0.2f);
+        imager.process (audio, p);
+        checkClose (audio.getSample (0, 0), 0.6 * std::sqrt (0.5), 1e-5, "imager M/S decode left");
+        checkClose (audio.getSample (1, 0), 0.2 * std::sqrt (0.5), 1e-5, "imager M/S decode right");
+        p.msInput = false; p.asymmetry = 100;
+        audio = makeConstant (2, block, 0.4f, -0.2f);
+        imager.process (audio, p);
+        checkClose (audio.getSample (0, 0), 0.7, 1e-5, "imager asymmetry shifts side");
+    }
+
+    // Independent delay timing, routing and wet processing.
+    {
+        drench::DelayModule delay;
+        delay.prepare (sr, block);
+        drench::DelayParams p;
+        p.timing = 2; p.ms = 10; p.rightMs = 20; p.routing = 2;
+        p.feedback = 0; p.mix = 100;
+        auto warm = makeConstant (2, 4096, 0, 0);
+        delay.process (warm, p, makeTransport());
+        auto impulse = makeConstant (2, 2048, 0, 0);
+        impulse.setSample (0, 0, 0.5f); impulse.setSample (1, 0, 0.5f);
+        delay.process (impulse, p, makeTransport());
+        check (std::abs (impulse.getSample (0, 481)) > 0.45f, "dual delay left time");
+        check (std::abs (impulse.getSample (1, 961)) > 0.45f, "dual delay right time");
+        check (std::abs (impulse.getSample (1, 481)) < 0.01f, "dual delay independent channels");
+        delay.reset(); p.routing = 1; p.feedback = 60;
+        warm = makeConstant (2, 4096, 0, 0); delay.process (warm, p, makeTransport());
+        impulse = makeConstant (2, 2048, 0, 0); impulse.setSample (0, 0, 0.5f);
+        delay.process (impulse, p, makeTransport());
+        check (std::abs (impulse.getSample (0, 481)) > 0.2f &&
+               std::abs (impulse.getSample (1, 962)) > 0.1f, "ping pong alternates repeats");
+        check (isFinite (impulse), "delay output finite");
+    }
+
     // Output limiter and mono check.
     {
         drench::DrenchEngine engine;
@@ -549,6 +617,7 @@ void testEngineBasics()
         state.tapeDrive.tone = 60.0f;
         state.tapeDrive.speed = 0;
         state.glueComp.enabled = true;
+        state.glueComp.voxMode = false;
         state.glueComp.threshold = -30.0f;
         state.glueComp.ratio = 10.0f;
         state.glueComp.attack = 5.0f;
@@ -583,6 +652,7 @@ void testEngineBasics()
         drench::DrenchParamState glueState;
         disableAll (glueState);
         glueState.glueComp.enabled = true;
+        glueState.glueComp.voxMode = false;
         glueState.glueComp.threshold = -30.0f;
         glueState.glueComp.ratio = 10.0f;
         glueState.glueComp.attack = 1.0f;
@@ -787,6 +857,95 @@ void testSuiteModules()
         check (isFinite (monoEq), "EQ processes a mono buffer");
     }
 
+    // Additional EQ bells and their independent dynamics.
+    {
+        auto renderBand = [&] (float gain, float range)
+        {
+            drench::DrenchEngine engine;
+            engine.prepare (sr, block);
+            engine.setOrder ({ "eq" });
+            drench::DrenchParamState state;
+            disableAll (state);
+            state.eq.enabled = true;
+            auto& band = state.eq.extra[17];
+            band.band.on = true;
+            band.band.freq = 1000.0f;
+            band.band.gainDb = gain;
+            band.band.q = 1.0f;
+            band.rangeDb = range;
+            band.thresholdDb = -40.0f;
+            engine.setParameters (state);
+            auto audio = makeSine (2, block, 1000.0, sr, 0.25f);
+            for (int n = 0; n < 40; ++n)
+            {
+                audio = makeSine (2, block, 1000.0, sr, 0.25f);
+                engine.process (audio, makeTransport());
+            }
+            return rms (audio, 0, block / 2, block);
+        };
+        const auto flat = renderBand (0, 0);
+        const auto boost = renderBand (6, 0);
+        const auto dynamic = renderBand (6, -6);
+        check (boost > flat * 1.8f, "additional EQ band boosts its center");
+        check (dynamic < boost * 0.8f, "dynamic EQ range changes the band gain");
+        check (isFinite (makeSine (1, block, 1000.0, sr, dynamic)), "dynamic EQ remains finite");
+    }
+
+    // Shape selection changes the actual filter response.
+    {
+        auto response = [&] (int shape, double frequency)
+        {
+            drench::EqModule eq; eq.prepare (sr, 8192);
+            drench::EqParams p;
+            p.extra[0].band.on = true; p.extra[0].band.freq = 1000;
+            p.extra[0].band.q = 0.707f; p.extra[0].shape = shape;
+            auto x = makeSine (2, 8192, frequency, sr, 0.25f);
+            eq.process (x, p);
+            return rms (x, 0, 4096, 8192);
+        };
+        check (response (5, 100) < response (5, 5000) * 0.05f, "high pass shape rejects lows");
+        check (response (6, 5000) < response (6, 100) * 0.06f, "low pass shape rejects highs");
+        check (response (3, 1000) < response (3, 5000) * 0.02f, "notch shape rejects center");
+        check (response (4, 100) < response (4, 1000) * 0.2f, "band pass shape rejects lows");
+    }
+
+    // Dynamic EQ must follow the same envelope at different host block sizes.
+    {
+        constexpr int count = 8192;
+        juce::AudioBuffer<float> input (2, count), small (2, count), large (2, count);
+        for (int i = 0; i < count; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                input.setSample (ch, i, (0.12f + 0.10f * std::sin (i * 0.003f))
+                    * std::sin (i * 0.1309f + ch * 0.2f));
+        drench::EqParams p;
+        auto& band = p.extra[0];
+        band.band.on = true; band.band.freq = 1000; band.band.q = 1.2f;
+        band.band.gainDb = 5; band.rangeDb = -9; band.thresholdDb = -24;
+        auto render = [&] (juce::AudioBuffer<float>& result, int chunk)
+        {
+            drench::EqModule eq;
+            eq.prepare (sr, chunk);
+            for (int offset = 0; offset < count; offset += chunk)
+            {
+                const int n = juce::jmin (chunk, count - offset);
+                juce::AudioBuffer<float> part (2, n);
+                for (int ch = 0; ch < 2; ++ch)
+                    part.copyFrom (ch, 0, input, ch, offset, n);
+                eq.process (part, p);
+                for (int ch = 0; ch < 2; ++ch)
+                    result.copyFrom (ch, offset, part, ch, 0, n);
+            }
+        };
+        render (small, 64); render (large, 511);
+        small.applyGain (0.5f);
+        large.applyGain (-0.5f);
+        small.addFrom (0, 0, large, 0, 0, count);
+        small.addFrom (1, 0, large, 1, 0, count);
+        check (small.getMagnitude (0, 0, count) < 1.0e-5f
+            && small.getMagnitude (1, 0, count) < 1.0e-5f,
+            "dynamic EQ is independent of host block size");
+    }
+
     // Compressor: peak detection, ratio/knee, parallel mix, makeup and RMS mode.
     {
         drench::DrenchEngine engine;
@@ -842,6 +1001,39 @@ void testSuiteModules()
         engine.process (monoComp, makeTransport());
         check (isFinite (monoComp), "compressor processes a mono buffer");
         check (rms (monoComp, 0, block / 2, block) < hotInRms * 0.5, "compressor compresses a mono buffer once");
+    }
+
+    // FET-style mode responds to input drive, ratio selection and parallel mix.
+    {
+        auto renderFet = [&] (int model, int ratio, float drive, float mix)
+        {
+            drench::DrenchEngine engine;
+            engine.prepare (sr, block);
+            engine.setOrder ({ "comp" });
+            drench::DrenchParamState state;
+            disableAll (state);
+            state.comp.enabled = true;
+            state.comp.model = model;
+            state.comp.ratioMode = ratio;
+            state.comp.inputDb = drive;
+            state.comp.attackMs = 0.1f;
+            state.comp.releaseMs = 20.0f;
+            state.comp.mixPct = mix;
+            engine.setParameters (state);
+            auto audio = makeSine (2, block, 440.0, sr, 0.3f);
+            for (int n = 0; n < 12; ++n)
+            {
+                audio = makeSine (2, block, 440.0, sr, 0.3f);
+                engine.process (audio, makeTransport());
+            }
+            return rms (audio, 0, block / 2, block);
+        };
+        const auto low = renderFet (1, 0, 0.0f, 100.0f);
+        const auto high = renderFet (1, 3, 12.0f, 100.0f);
+        const auto dry = renderFet (1, 3, 12.0f, 0.0f);
+        check (std::isfinite (low) && std::isfinite (high), "FET modes produce finite audio");
+        check (std::abs (low - high) > 0.001f, "FET drive and ratio change the output");
+        check (dry > high, "FET parallel mix preserves the dry signal");
     }
 
     // Gate: closed on quiet input, open on loud input, mono-safe.
@@ -1217,6 +1409,7 @@ void testMagnitudeAndTarget()
             drench::DrenchParamState state;
             disableAll (state);
             state.glueComp.enabled = true;
+        state.glueComp.voxMode = false;
             state.glueComp.threshold = -30.0f;
             state.glueComp.ratio = 10.0f;
             state.glueComp.attack = 1.0f;
@@ -1535,6 +1728,239 @@ void testPumpFilterAndExternalDetection()
            "de-esser follows external sidechain");
 }
 
+void testVintageReverb()
+{
+    constexpr int n = 8192;
+    constexpr double sr = 48000.0;
+    drench::ReverbParams p;
+    p.mix = 100; p.preDelay = 0; p.modDepth = 0;
+    auto render = [&] (const drench::ReverbParams& settings)
+    {
+        drench::ReverbModule reverb;
+        reverb.prepare (sr, n);
+        juce::AudioBuffer<float> impulse (2, n);
+        impulse.clear();
+        impulse.setSample (0, 0, 1); impulse.setSample (1, 0, 1);
+        // Warm the wet mix smoother without feeding the tank.
+        juce::AudioBuffer<float> silence (2, n);
+        silence.clear(); reverb.process (silence, settings);
+        reverb.process (impulse, settings);
+        return impulse;
+    };
+    const auto hall = render (p);
+    check (isFinite (hall), "vintage hall impulse is finite");
+    check (rms (hall, 0, 3000, n) > 1e-5, "vintage hall produces a tail");
+    p.vMode = 2;
+    const auto plate = render (p);
+    double difference = 0;
+    for (int i = 0; i < n; ++i)
+        difference += std::abs (hall.getSample (0, i) - plate.getSample (0, i));
+    check (difference > 0.1, "vintage modes have distinct responses");
+    p.vMode = 21; p.vDecay = 70; p.size = 200; p.bassMult = 4; p.highMult = 1.5f;
+    const auto longTail = render (p);
+    check (isFinite (longTail), "maximum vintage decay and size are finite");
+    p.highCut = 1000; p.lowCut = 1000;
+    const auto filtered = render (p);
+    check (isFinite (filtered), "vintage output filters are finite");
+}
+
+void testVocalDynamics()
+{
+    constexpr double sr = 48000.0;
+    drench::GlueCompParams p;
+    p.threshold = 0;
+    p.gateDb = -80;
+    p.outputDb = 0;
+    drench::GlueCompModule module;
+    module.prepare (sr, 512);
+    auto dry = makeSine (2, 48000, 440, sr, 0.3f);
+    auto unity = dry;
+    module.process (unity, p);
+    checkClose (rms (unity, 0, 24000, 48000), rms (dry, 0, 24000, 48000), 0.0001,
+                "vocal dynamics at unity");
+    module.reset();
+    auto compressed = dry;
+    p.threshold = -30;
+    module.process (compressed, p);
+    check (isFinite (compressed), "vocal compression stays finite");
+    module.reset();
+    auto gated = makeSine (2, 48000, 440, sr, 0.001f);
+    auto ungated = gated;
+    p.threshold = 0;
+    p.gateDb = -30;
+    module.process (gated, p);
+    check (rms (gated, 0, 24000, 48000) < rms (ungated, 0, 24000, 48000) * 0.15f,
+           "vocal gate reduces low-level audio");
+    module.reset();
+    auto limited = makeSine (2, 48000, 440, sr, 0.9f);
+    p.gateDb = -80;
+    p.outputDb = 12;
+    module.process (limited, p);
+    check (limited.getMagnitude (0, 0, limited.getNumSamples()) <= 1.0001f,
+           "vocal output limiter bounds peaks");
+}
+
+void testBonusProcessors()
+{
+    constexpr double sr = 48000;
+    constexpr int n = 8192;
+    const auto dry = makeSine (2, n, 1000, sr, 0.25f);
+    {
+        drench::Meq5Module m; m.prepare (sr, n);
+        drench::Meq5Params p; p.highBoost = 8; p.highFreq = 0;
+        auto x = dry; m.process (x, p);
+        check (isFinite (x) && rms (x, 0, n/2, n) > rms (dry, 0, n/2, n) * 1.2f, "MEQ mid boost changes signal");
+    }
+    {
+        drench::Rs56Module m; m.prepare (sr, n);
+        drench::Rs56Params p; p.ATrebleGain = p.BTrebleGain = 10;
+        auto x = dry; m.process (x, p);
+        check (isFinite (x) && rms (x, 0, n/2, n) > rms (dry, 0, n/2, n) * 1.5f, "RS56 treble changes signal");
+    }
+    {
+        drench::ClaMixModule m; m.prepare (sr, n);
+        drench::ClaMixParams p; p.input = 6; p.link = true;
+        auto x = dry; m.process (x, p);
+        check (isFinite (x) && m.meter (0) > -90, "mix bus outputs audio and meter data");
+    }
+    {
+        drench::GodParticleModule m; m.prepare (sr, n);
+        drench::GodParticleParams p; p.limitGain = 12;
+        auto x = dry; m.process (x, p);
+        check (isFinite (x) && x.getMagnitude (0, 0, n) <= 1.01f, "master limiter bounds output");
+    }
+    {
+        drench::DrumButterModule m; m.prepare (sr, n);
+        drench::DrumButterParams p;
+        auto x = dry; m.process (x, p);
+        check (isFinite (x), "drum processing remains finite");
+        p.magnitude = 0; m.reset(); x = dry; m.process (x, p);
+        checkClose (rms (x, 0, 0, n), rms (dry, 0, 0, n), 0.00001, "drum dry blend at zero");
+    }
+    {
+        drench::WlmModule m; m.prepare (sr, n);
+        drench::WlmParams p; auto x = dry;
+        drench::TransportState t; m.process (x, p, t);
+        check (m.momentary() > -80, "loudness meter receives audio");
+        checkClose (rms (x, 0, 0, n), rms (dry, 0, 0, n), 0.00001, "loudness meter passes audio");
+    }
+    {
+        drench::WavesTuneModule m; m.prepare (sr, n);
+        drench::WavesTuneParams p; auto x = dry; m.process (x, p);
+        check (isFinite (x) && rms (x, 0, n/2, n) > 0.01f, "pitch correction produces finite audio");
+    }
+}
+
+void testRepeatedModules()
+{
+    AudyoRackAudioProcessor first;
+    first.setUiStateJSON ("{\"order\":[\"input\",\"input~1\",\"comp\",\"comp~2\"]}");
+    first.setParameterFromUI ("input.enabled", juce::var (true));
+    first.setParameterFromUI ("input.gain", juce::var (6.0));
+    first.setParameterFromUI ("input~1.enabled", juce::var (true));
+    first.setParameterFromUI ("input~1.gain", juce::var (-3.0));
+    first.setParameterFromUI ("comp~2.detect", juce::var ("RMS"));
+    checkClose ((double) first.getParameterValueForUI ("input.gain"), 6.0, 0.01, "original instance unchanged");
+    checkClose ((double) first.getParameterValueForUI ("input~1.gain"), -3.0, 0.01, "copy has independent gain");
+    juce::MemoryBlock saved;
+    first.getStateInformation (saved);
+    AudyoRackAudioProcessor second;
+    second.setStateInformation (saved.getData(), (int) saved.getSize());
+    checkClose ((double) second.getParameterValueForUI ("input~1.gain"), -3.0, 0.01, "copy restored");
+    check (second.getParameterValueForUI ("comp~2.detect").toString() == "RMS", "copy choice restored");
+    check (second.getEngine().getOrder().contains ("input~1"), "copy order restored");
+    second.prepareToPlay (48000.0, 512);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 12; ++i)
+    {
+        auto signal = makeSine (2, 512, 1000.0, 48000.0, 0.05f);
+        second.processBlock (signal, midi);
+        check (isFinite (signal), "repeated modules produce finite output");
+    }
+    second.releaseResources();
+
+    AudyoRackAudioProcessor repeatedEq;
+    repeatedEq.setUiStateJSON ("{\"order\":[\"eq~1\",\"eq~2\"]}");
+    repeatedEq.setParameterFromUI ("eq~1.outGain", juce::var (3.0));
+    repeatedEq.setParameterFromUI ("eq~2.outGain", juce::var (6.0));
+    checkClose ((double) repeatedEq.getParameterValueForUI ("eq~1.outGain"), 3.0, 0.01,
+                "first repeated EQ keeps its own setting");
+    checkClose ((double) repeatedEq.getParameterValueForUI ("eq~2.outGain"), 6.0, 0.01,
+                "second repeated EQ keeps its own setting");
+    repeatedEq.prepareToPlay (48000.0, 512);
+    auto tone = makeSine (2, 48000, 1000.0, 48000.0, 0.05f);
+    const float dryRms = rms (tone, 0, 24000, 48000);
+    juce::MidiBuffer repeatedMidi;
+    repeatedEq.processBlock (tone, repeatedMidi);
+    check (rms (tone, 0, 24000, 48000) / dryRms > 2.7f,
+           "two repeated EQs both process the signal");
+    repeatedEq.releaseResources();
+}
+
+void testNoiseReductionAndFocus()
+{
+    constexpr double sr = 48000.0;
+    constexpr int block = 512;
+    drench::GateModule gate;
+    gate.prepare (sr, block);
+    drench::GateParams p;
+    p.noiseReduction = true;
+    p.reduction = 0;
+    auto dry = makeSine (2, block, 1000, sr, 0.3f);
+    auto bypass = dry;
+    gate.process (bypass, p);
+    checkClose (rms (bypass, 0, 0, block), rms (dry, 0, 0, block), 0.000001,
+                "zero noise reduction is transparent");
+
+    gate.reset();
+    p.reduction = 100;
+    juce::Random random (12345);
+    double inputPower = 0, outputPower = 0;
+    for (int b = 0; b < 400; ++b)
+    {
+        juce::AudioBuffer<float> noise (2, block);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < block; ++i)
+            {
+                float x = (random.nextFloat() * 2 - 1) * 0.02f;
+                noise.setSample (ch, i, x);
+                if (b >= 390) inputPower += x * x;
+            }
+        gate.process (noise, p);
+        check (isFinite (noise), "noise reduction stays finite");
+        if (b >= 390)
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < block; ++i)
+                    outputPower += (double) noise.getSample (ch, i) * noise.getSample (ch, i);
+    }
+    check (outputPower < inputPower * 0.16, "stationary noise is attenuated");
+    auto onset = makeSine (2, block, 1000, sr, 0.5f);
+    gate.process (onset, p);
+    check (rms (onset, 0, 128, block) > 0.15f, "new tonal signal passes noise reduction");
+
+    auto focusedGain = [sr] (double frequency)
+    {
+        drench::DrenchEngine engine;
+        engine.prepare (sr, block);
+        engine.setOrder ({ "eq" });
+        drench::DrenchParamState state;
+        disableAll (state);
+        state.eq.enabled = true;
+        state.eq.outGainDb = 12;
+        state.eq.focusEnabled = true;
+        state.eq.focusLow = 600;
+        state.eq.focusHigh = 2000;
+        engine.setParameters (state);
+        auto signal = makeSine (2, 48000, frequency, sr, 0.05f);
+        const float before = rms (signal, 0, 24000, 48000);
+        engine.process (signal, makeTransport());
+        check (isFinite (signal), "focused EQ handles variable blocks");
+        return rms (signal, 0, 24000, 48000) / before;
+    };
+    const auto low = focusedGain (40), mid = focusedGain (1100), high = focusedGain (16000);
+    check (mid > low * 1.8f && mid > high * 1.8f, "focus limits EQ gain to selected band");
+}
+
 int main()
 {
     testParameterManifest();
@@ -1542,9 +1968,14 @@ int main()
     testSuiteModules();
     testMagnitudeAndTarget();
     testStateRoundTrip();
+    testBonusProcessors();
+    testRepeatedModules();
+    testVocalDynamics();
+    testVintageReverb();
     testLoudness();
     testFilterAndLimiterEnvelopes();
     testPumpFilterAndExternalDetection();
+    testNoiseReductionAndFocus();
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED")
               << " (" << (checks - failures) << "/" << checks << " checks)" << std::endl;

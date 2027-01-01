@@ -49,8 +49,9 @@ DrenchEngine::DrenchEngine()
 {
     dryBuffer.setSize (2, 512, false, true, true);
     const int count = drench::moduleIds().size();
-    chainOrder.assign ((size_t) count, -1);
-    processOrder.assign ((size_t) count, -1);
+    for (auto& type : copyTypes) type.store (-1);
+    chainOrder.assign (25, -1);
+    processOrder.assign (25, -1);
     chainLength = juce::jmin (6, count);
     for (int i = 0; i < chainLength; ++i)
         chainOrder[(size_t) i] = i;
@@ -70,6 +71,13 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
         line.prepare (latencySamples + 8);
     processOrder.assign (chainOrder.size(), -1);
 
+    claMixModule.prepare (currentSampleRate, maximumBlock);
+    godParticleModule.prepare (currentSampleRate, maximumBlock);
+    drumButterModule.prepare (currentSampleRate, maximumBlock);
+    wlmModule.prepare (currentSampleRate, maximumBlock);
+    wavesTuneModule.prepare (currentSampleRate, maximumBlock);
+    rs56Module.prepare (currentSampleRate, maximumBlock);
+    meq5Module.prepare (currentSampleRate, maximumBlock);
     toneModule.prepare (currentSampleRate, maximumBlock);
     movementModule.prepare (currentSampleRate, maximumBlock);
     spaceModule.prepare (currentSampleRate, maximumBlock);
@@ -89,6 +97,11 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     gateModule.prepare (currentSampleRate, maximumBlock);
     transientModule.prepare (currentSampleRate, maximumBlock);
     deEsserModule.prepare (currentSampleRate, maximumBlock);
+    riderModule.prepare (currentSampleRate, maximumBlock);
+    spacerModule.prepare (currentSampleRate, maximumBlock);
+    multibandModule.prepare (currentSampleRate, maximumBlock);
+    resonanceModule.prepare (currentSampleRate, maximumBlock);
+    voiceModule.prepare (currentSampleRate, maximumBlock);
 
     bypassMix.reset (currentSampleRate, 0.01);
     bypassMix.setCurrentAndTargetValue (0.0f);
@@ -105,18 +118,27 @@ void DrenchEngine::prepare (double sampleRate, int maximumBlockSize)
     transientTargetDetector.prepare (currentSampleRate);
     deEsserTargetDetector.prepare (currentSampleRate);
 
-    focusSplitter.prepare (currentSampleRate, maximumBlock);
+    for (auto& splitter : focusSplitters) splitter.prepare (currentSampleRate, maximumBlock);
     focusLow.setSize (2, maximumBlock, false, true, true);
     focusMid.setSize (2, maximumBlock, false, true, true);
     focusHigh.setSize (2, maximumBlock, false, true, true);
     focusTemp.setSize (2, maximumBlock, false, true, true);
 
     loudness.prepare (currentSampleRate, maximumBlock);
+    for (auto& child : copyEngines)
+        if (child != nullptr) child->prepare (currentSampleRate, maximumBlock);
     isPrepared = true;
 }
 
 void DrenchEngine::reset()
 {
+    claMixModule.reset();
+    godParticleModule.reset();
+    drumButterModule.reset();
+    wlmModule.reset();
+    wavesTuneModule.reset();
+    rs56Module.reset();
+    meq5Module.reset();
     toneModule.reset();
     movementModule.reset();
     spaceModule.reset();
@@ -136,6 +158,11 @@ void DrenchEngine::reset()
     gateModule.reset();
     transientModule.reset();
     deEsserModule.reset();
+    riderModule.reset();
+    spacerModule.reset();
+    multibandModule.reset();
+    resonanceModule.reset();
+    voiceModule.reset();
     for (auto& line : dryLatency)
         line.reset();
     for (auto& line : endpointLatency)
@@ -154,6 +181,7 @@ void DrenchEngine::reset()
     transientTargetDetector.reset();
     deEsserTargetDetector.reset();
 
+    for (auto& splitter : focusSplitters) splitter.reset();
     focusLow.clear();
     focusMid.clear();
     focusHigh.clear();
@@ -165,6 +193,7 @@ void DrenchEngine::reset()
 void DrenchEngine::releaseResources()
 {
     reset();
+    for (auto& child : copyEngines) if (child != nullptr) child->releaseResources();
     isPrepared = false;
 }
 
@@ -183,42 +212,51 @@ DrenchParamState DrenchEngine::getParameters() const
 void DrenchEngine::setOrder (const juce::StringArray& moduleIds)
 {
     const auto& known = drench::moduleIds();
-    std::vector<int> newOrder (chainOrder.size(), -1);
+    std::vector<int> next (25, -1);
+    std::array<int, copyCount> types; types.fill (-1);
     int count = 0;
-
     for (const auto& id : moduleIds)
     {
-        const auto index = known.indexOf (id);
-        if (index < 0)
-            continue;
-
-        bool duplicate = false;
-        for (int i = 0; i < count; ++i)
-            if (newOrder[(size_t) i] == index)
-                duplicate = true;
-
-        if (! duplicate && count < 25 && count < (int) newOrder.size())
-            newOrder[(size_t) count++] = index;
+        const auto base = id.upToFirstOccurrenceOf ("~", false, false);
+        const int type = known.indexOf (base);
+        if (type < 0 || count >= 25) continue;
+        int encoded = type;
+        if (id.containsChar ('~'))
+        {
+            const int bank = id.fromFirstOccurrenceOf ("~", false, false).getIntValue() - 1;
+            if (! juce::isPositiveAndBelow (bank, copyCount) || types[(size_t) bank] >= 0) continue;
+            // Engines are constructed on the control thread and retained for reuse.
+            if (copyEngines[(size_t) bank] == nullptr)
+            {
+                auto child = std::make_unique<DrenchEngine>();
+                child->enableVisuals (visualEnabled.load());
+                if (isPrepared) child->prepare (currentSampleRate, maximumBlock);
+                copyEngines[(size_t) bank] = std::move (child);
+            }
+            types[(size_t) bank] = type;
+            encoded = type + visualModuleCount * (bank + 1);
+        }
+        if (std::find (next.begin(), next.begin() + count, encoded) == next.begin() + count)
+            next[(size_t) count++] = encoded;
     }
-
     const juce::SpinLock::ScopedLockType lock (orderLock);
-    chainOrder = newOrder;
+    chainOrder = next;
     chainLength = count;
+    for (int i = 0; i < copyCount; ++i) copyTypes[(size_t) i].store (types[(size_t) i], std::memory_order_release);
 }
 
 juce::StringArray DrenchEngine::getOrder() const
 {
     const auto& known = drench::moduleIds();
     juce::StringArray result;
-
     const juce::SpinLock::ScopedLockType lock (orderLock);
     for (int i = 0; i < chainLength; ++i)
     {
-        const auto index = chainOrder[(size_t) i];
-        if (juce::isPositiveAndBelow (index, known.size()))
-            result.add (known[index]);
+        const int code = chainOrder[(size_t) i];
+        const int type = code % visualModuleCount, bank = code / visualModuleCount - 1;
+        if (juce::isPositiveAndBelow (type, known.size()))
+            result.add (known[type] + (bank >= 0 ? "~" + juce::String (bank + 1) : juce::String()));
     }
-
     return result;
 }
 
@@ -289,14 +327,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.tone.focusLow, params.tone.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.tone.focusLow, params.tone.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.tone.target, toneTargetDetector);
                     toneModule.process (focusMid, params.tone);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -317,14 +355,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.space.focusLow, params.space.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.space.focusLow, params.space.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.space.target, spaceTargetDetector);
                     spaceModule.process (focusMid, params.space, transport);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -347,14 +385,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.tapeDrive.focusLow, params.tapeDrive.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.tapeDrive.focusLow, params.tapeDrive.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.tapeDrive.target, tapeDriveTargetDetector);
                     tapeDriveModule.process (focusMid, params.tapeDrive);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -374,14 +412,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.glueComp.focusLow, params.glueComp.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.glueComp.focusLow, params.glueComp.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.glueComp.target, glueCompTargetDetector);
                     glueCompModule.process (focusMid, params.glueComp);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -405,14 +443,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.eq.focusLow, params.eq.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.eq.focusLow, params.eq.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.eq.target, eqTargetDetector);
                     eqModule.process (focusMid, params.eq);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -432,14 +470,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.comp.focusLow, params.comp.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.comp.focusLow, params.comp.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.comp.target, compTargetDetector);
                     compModule.process (focusMid, params.comp, currentSidechain);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -459,14 +497,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.gate.focusLow, params.gate.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.gate.focusLow, params.gate.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.gate.target, gateTargetDetector);
                     gateModule.process (focusMid, params.gate, currentSidechain);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -486,14 +524,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.transient.focusLow, params.transient.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.transient.focusLow, params.transient.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.transient.target, transientTargetDetector);
                     transientModule.process (focusMid, params.transient);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -513,14 +551,14 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
 
                 if (focused)
                 {
-                    focusSplitter.setFrequencies (params.deEsser.focusLow, params.deEsser.focusHigh);
-                    focusSplitter.split (buffer, focusLow, focusMid, focusHigh, focusTemp);
+                    focusSplitters[(size_t) moduleIndex].setFrequencies (params.deEsser.focusLow, params.deEsser.focusHigh);
+                    focusSplitters[(size_t) moduleIndex].split (buffer, focusLow, focusMid, focusHigh, focusTemp);
                     if (targeted)
                         beginTarget (focusMid, params.deEsser.target, deEsserTargetDetector);
                     deEsserModule.process (focusMid, params.deEsser, currentSidechain);
                     if (targeted)
                         finishTarget (focusMid);
-                    focusSplitter.merge (buffer, focusLow, focusMid, focusHigh);
+                    focusSplitters[(size_t) moduleIndex].merge (buffer, focusLow, focusMid, focusHigh);
                 }
                 else
                 {
@@ -552,6 +590,13 @@ void DrenchEngine::processModule (int moduleIndex, juce::AudioBuffer<float>& buf
             if (params.voice.enabled)
                 voiceModule.process (buffer, params.voice);
             break;
+        case 26: if (params.claMix.enabled) claMixModule.process (buffer, params.claMix); break;
+        case 27: if (params.godParticle.enabled) godParticleModule.process (buffer, params.godParticle); break;
+        case 28: if (params.drumButter.enabled) drumButterModule.process (buffer, params.drumButter); break;
+        case 29: if (params.wlm.enabled) wlmModule.process (buffer, params.wlm, transport); break;
+        case 30: if (params.wavesTune.enabled) wavesTuneModule.process (buffer, params.wavesTune); break;
+        case 24: if (params.rs56.enabled) rs56Module.process (buffer, params.rs56); break;
+        case 25: if (params.meq5.enabled) meq5Module.process (buffer, params.meq5); break;
         case 22: if (params.delay.enabled) delayModule.process (buffer, params.delay, transport); break;
         case 23: if (params.reverb.enabled) reverbModule.process (buffer, params.reverb); break;
         default: break;
@@ -740,7 +785,21 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
     bool outputProcessed = false;
     for (int i = 0; i < orderLength; ++i)
     {
-        const auto moduleIndex = processOrder[(size_t) i];
+        const auto encoded = processOrder[(size_t) i];
+        if (encoded >= visualModuleCount)
+        {
+            const int bank = encoded / visualModuleCount - 1;
+            const int type = encoded % visualModuleCount;
+            auto& child = *copyEngines[(size_t) bank];
+            auto copyParams = child.getParameters();
+            child.currentSidechain = sidechain;
+            child.applyMagnitude (copyParams, magnitudeValue);
+            if (type == 13) child.writeModuleVisual (type, buffer);
+            child.processModule (type, buffer, copyParams, transport);
+            if (type != 13) child.writeModuleVisual (type, buffer);
+            continue;
+        }
+        const auto moduleIndex = encoded;
         if (moduleIndex >= 0)
         {
             if (moduleIndex == 5 && params.output.enabled)
@@ -755,9 +814,10 @@ void DrenchEngine::processChunk (juce::AudioBuffer<float>& buffer, const Transpo
                 return peak;
             };
             const float gateInput = gateView ? blockPeak() : 0.0f;
+            if (moduleIndex == 13) writeModuleVisual (moduleIndex, buffer);
             processModule (moduleIndex, buffer, params, transport);
             if (gateView) writeGateVisual (gateInput, blockPeak(), buffer.getNumSamples());
-            writeModuleVisual (moduleIndex, buffer);
+            if (moduleIndex != 13) writeModuleVisual (moduleIndex, buffer);
         }
     }
 
